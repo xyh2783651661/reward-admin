@@ -44,39 +44,34 @@ const { title, getDropdownItemStyle, getDropdownItemClass } = useNav();
 const { locale, translationCh, translationEn } = useTranslationLang();
 
 const ruleForm = reactive({
-  username: "admin",
-  password: "admin123"
+  username: "",
+  password: ""
 });
 
 const onLogin = async (formEl: FormInstance | undefined) => {
-  if (!formEl) return;
-  await formEl.validate(valid => {
-    if (valid) {
-      loading.value = true;
-      useUserStoreHook()
-        .loginByUsername({
-          username: ruleForm.username,
-          password: ruleForm.password
-        })
-        .then(res => {
-          if (res.success) {
-            // 获取后端路由
-            return initRouter().then(() => {
-              disabled.value = true;
-              router
-                .push(getTopMenu(true).path)
-                .then(() => {
-                  message(t("login.pureLoginSuccess"), { type: "success" });
-                })
-                .finally(() => (disabled.value = false));
-            });
-          } else {
-            message(t("login.pureLoginFail"), { type: "error" });
-          }
-        })
-        .finally(() => (loading.value = false));
+  if (!formEl || loading.value) return;
+  if (!(await formEl.validate().catch(() => false))) return;
+  loading.value = true;
+  try {
+    const res = await useUserStoreHook().loginByUsername({
+      username: ruleForm.username,
+      password: ruleForm.password
+    });
+    if (!res.success) {
+      message(t("login.pureLoginFail"), { type: "error" });
+      return;
     }
-  });
+    await initRouter();
+    disabled.value = true;
+    await router.push(getTopMenu(true).path);
+    message(t("login.pureLoginSuccess"), { type: "success" });
+  } catch (error) {
+    const reason = error?.response?.data?.msg || error?.message;
+    message(reason || t("login.pureLoginFail"), { type: "error" });
+  } finally {
+    disabled.value = false;
+    loading.value = false;
+  }
 };
 
 const immediateDebounce: any = debounce(

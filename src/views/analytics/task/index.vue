@@ -23,7 +23,7 @@ import RateBar from "../components/RateBar.vue";
 import Readout from "../components/Readout.vue";
 import LeadStrip from "../components/LeadStrip.vue";
 import FindingsSection from "../components/FindingsSection.vue";
-import type { Finding } from "../components/FindingList.vue";
+import type { Finding } from "../components/types";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import {
   PALETTE,

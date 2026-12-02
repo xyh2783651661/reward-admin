@@ -43,28 +43,14 @@ class PureHttp {
     this.httpInterceptorsResponse();
   }
 
-  /** `token`过期后，暂存待执行的请求 */
-  private static requests = [];
-
-  /** 防止重复刷新`token` */
-  private static isRefreshing = false;
+  /** 同一会话的并发请求共享刷新结果（包含失败）。 */
+  private static refresh: { key: string; result: Promise<string> } | undefined;
 
   /** 初始化配置对象 */
   private static initConfig: PureHttpRequestConfig = {};
 
   /** 保存当前`Axios`实例对象 */
   private static axiosInstance: AxiosInstance = Axios.create(defaultConfig);
-
-  /** 重连原始请求 */
-  private static retryOriginalRequest(config: PureHttpRequestConfig) {
-    return new Promise(resolve => {
-      PureHttp.requests.push((token: string) => {
-        config.headers["Authorization"] = formatToken(token);
-        config.headers["X-Token"] = token;
-        resolve(config);
-      });
-    });
-  }
 
   /** 请求拦截 */
   private httpInterceptorsRequest(): void {
@@ -88,42 +74,38 @@ class PureHttp {
           "/api/admin/auth/refresh-token",
           "/api/admin/auth/login"
         ];
-        return whiteList.some(url => config.url.endsWith(url))
-          ? config
-          : new Promise(resolve => {
-              const data = getToken();
-              if (data) {
-                const now = new Date().getTime();
-                const expired = parseInt(data.expires) - now <= 0;
-                if (expired) {
-                  if (!PureHttp.isRefreshing) {
-                    PureHttp.isRefreshing = true;
-                    // token过期刷新
-                    useUserStoreHook()
-                      .handRefreshToken({ refreshToken: data.refreshToken })
-                      .then(res => {
-                        const token = res.data.accessToken;
-                        config.headers["Authorization"] = formatToken(token);
-                        config.headers["X-Token"] = token;
-                        PureHttp.requests.forEach(cb => cb(token));
-                        PureHttp.requests = [];
-                      })
-                      .finally(() => {
-                        PureHttp.isRefreshing = false;
-                      });
-                  }
-                  resolve(PureHttp.retryOriginalRequest(config));
-                } else {
-                  config.headers["Authorization"] = formatToken(
-                    data.accessToken
-                  );
-                  config.headers["X-Token"] = data.accessToken;
-                  resolve(config);
+        if (whiteList.some(url => config.url?.endsWith(url))) return config;
+
+        const data = getToken();
+        if (!data) return config;
+        let token = data.accessToken;
+        if (!token || data.expires <= Date.now()) {
+          const key = data.refreshToken;
+          if (PureHttp.refresh?.key !== key) {
+            const result = useUserStoreHook()
+              .handRefreshToken({ refreshToken: key })
+              .then(res => res.data.accessToken)
+              .catch(error => {
+                if (
+                  error?.response?.status === 401 &&
+                  getToken()?.refreshToken === key
+                ) {
+                  removeToken();
+                  if (location.hash !== "#/login") location.hash = "#/login";
                 }
-              } else {
-                resolve(config);
-              }
-            });
+                throw error;
+              })
+              .finally(() => {
+                if (PureHttp.refresh?.result === result)
+                  PureHttp.refresh = undefined;
+              });
+            PureHttp.refresh = { key, result };
+          }
+          token = await PureHttp.refresh.result;
+        }
+        config.headers["Authorization"] = formatToken(token);
+        config.headers["X-Token"] = token;
+        return config;
       },
       error => {
         return Promise.reject(error);
@@ -156,7 +138,12 @@ class PureHttp {
         // getErrorMessage 读不到 body.msg，因此这里先把它解析回 JSON 对象。
         await normalizeBlobErrorBody($error);
         // 401：登录态失效，清理 token 并跳转登录页（不弹 toast，已跳转登录）
-        if ($error?.response?.status === 401) {
+        const requestToken = $error.config?.headers?.["X-Token"];
+        if (
+          $error?.response?.status === 401 &&
+          requestToken &&
+          requestToken === getToken()?.accessToken
+        ) {
           removeToken();
           if (location.hash !== "#/login") location.hash = "#/login";
           return Promise.reject($error);

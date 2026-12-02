@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import FindingList, { type Finding } from "./FindingList.vue";
+import FindingList from "./FindingList.vue";
+import type { Finding } from "./types";
 
 withDefaults(
   defineProps<{

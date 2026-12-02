@@ -15,7 +15,13 @@ import {
   logout as logoutApi
 } from "@/api/user";
 import { useMultiTagsStoreHook } from "./multiTags";
-import { type DataInfo, setToken, removeToken, userKey } from "@/utils/auth";
+import {
+  type DataInfo,
+  getToken,
+  setToken,
+  removeToken,
+  userKey
+} from "@/utils/auth";
 
 export const useUserStore = defineStore("pure-user", {
   state: (): userType => ({
@@ -93,19 +99,18 @@ export const useUserStore = defineStore("pure-user", {
       router.push("/login");
     },
     /** 刷新`token` */
-    async handRefreshToken(data) {
-      return new Promise<RefreshTokenResult>((resolve, reject) => {
-        refreshTokenApi(data)
-          .then(data => {
-            if (data) {
-              setToken(data.data);
-              resolve(data);
-            }
-          })
-          .catch(error => {
-            reject(error);
-          });
-      });
+    async handRefreshToken(data: {
+      refreshToken: string;
+    }): Promise<RefreshTokenResult> {
+      const result = await refreshTokenApi(data);
+      if (!result?.success || !result.data?.accessToken) {
+        throw new Error("刷新会话失败，请重试");
+      }
+      if (getToken()?.refreshToken !== data.refreshToken) {
+        throw new Error("登录会话已更换");
+      }
+      setToken(result.data);
+      return result;
     }
   }
 });

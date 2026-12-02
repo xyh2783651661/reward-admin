@@ -11,7 +11,7 @@ import AnalyticsState from "../components/AnalyticsState.vue";
 import Chapter from "../components/Chapter.vue";
 import DataTable from "../components/DataTable.vue";
 import FactList, { type Fact } from "../components/FactList.vue";
-import type { Finding } from "../components/FindingList.vue";
+import type { Finding } from "../components/types";
 import FindingsSection from "../components/FindingsSection.vue";
 import LeadStrip from "../components/LeadStrip.vue";
 import RateBar from "../components/RateBar.vue";
