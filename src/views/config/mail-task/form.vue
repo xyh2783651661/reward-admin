@@ -4,7 +4,7 @@ import type { MailSendTaskFormInline } from "./utils/types";
 import MailRichEditor from "./components/MailRichEditor.vue";
 import ReFriendPicker from "@/components/ReFriendPicker/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
-import { message } from "@/utils/message";
+import { ref } from "vue";
 
 defineOptions({
   name: "MailSendTaskForm"
@@ -47,20 +47,15 @@ function beforeUpload(file: File) {
   return false; // 阻止 el-upload 默认上传，走自定义
 }
 
-/** 转义文本，避免主题 / 附件名里的 < & " 破坏预览文档结构 */
-function escapeHtml(value: unknown) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+const previewVisible = ref(false);
+const previewDocument = ref("");
 
 /**
  * 富文本空态判断：wangeditor 未输入时 getHtml() 返回 `<p><br></p>`，
  * 这是 truthy 的，直接 `form.content || 兜底` 永远不生效，预览会渲染成一片空白。
  */
 function isEmptyHtml(html: string) {
+  if (/<img\b/i.test(html)) return false;
   return !(html || "")
     .replace(/<[^>]*>/g, "")
     .replace(/&nbsp;/g, " ")
@@ -72,56 +67,29 @@ function formatFileSize(size?: number) {
 }
 
 function buildPreviewDocument() {
-  // 注意：selectedCount 是 computed ref，在 script 里必须取 .value（模板中才会自动解包）
-  const recipientCount = form.recipientIds.length;
-  const attachments = form.attachments.length
-    ? form.attachments
-        .map(a => `${escapeHtml(a.fileName)}（${formatFileSize(a.fileSize)}）`)
-        .join("、")
-    : "无";
-
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
   <title>邮件预览</title>
   <style>
     body { max-width: 680px; margin: 20px auto; padding: 0 16px; font-family: Arial, "Microsoft YaHei", sans-serif; line-height: 1.7; color: #333; }
-    .preview-meta { padding: 12px 14px; margin-bottom: 20px; font-size: 13px; line-height: 1.9; background: #fafafa; border: 1px solid #eee; border-radius: 6px; }
-    .preview-meta__label { display: inline-block; width: 52px; color: #999; }
+    img { max-width: 100%; height: auto; }
     .preview-empty { color: #999; }
   </style>
 </head>
 <body>
-  <div class="preview-meta">
-    <div><span class="preview-meta__label">主题</span>${escapeHtml(form.subject) || '<span class="preview-empty">未填写</span>'}</div>
-    <div><span class="preview-meta__label">收件人</span>${recipientCount} 人</div>
-    <div><span class="preview-meta__label">附件</span>${attachments}</div>
-  </div>
   ${isEmptyHtml(form.content) ? '<div class="preview-empty">暂无正文内容</div>' : form.content}
 </body>
 </html>`;
 }
 
-async function preview() {
-  try {
-    await formRef.value.validate();
-  } catch {
-    // 校验失败时 el-form 已就地标红，这里静默返回即可
-    return;
-  }
-
-  const win = window.open("", "_blank");
-  if (!win) {
-    // 原实现直接 return，弹窗被拦截时用户完��无感知
-    message("浏览器拦截了预览窗口，请允许本站弹窗后重试", { type: "warning" });
-    return;
-  }
-
-  win.document.open();
-  win.document.write(buildPreviewDocument());
-  win.document.close();
-  win.focus();
+function preview() {
+  previewDocument.value = buildPreviewDocument();
+  previewVisible.value = true;
 }
 </script>
 
@@ -290,6 +258,36 @@ async function preview() {
       </div>
     </el-form>
 
+    <el-dialog
+      v-model="previewVisible"
+      title="邮件预览"
+      width="min(720px, calc(100% - 24px))"
+      append-to-body
+      destroy-on-close
+    >
+      <dl class="mail-draft-preview-meta">
+        <dt>主题</dt>
+        <dd>{{ form.subject || "未填写" }}</dd>
+        <dt>收件人</dt>
+        <dd>{{ selectedCount }} 人</dd>
+        <dt>附件</dt>
+        <dd>
+          {{
+            form.attachments
+              .map(a => `${a.fileName}（${formatFileSize(a.fileSize)}）`)
+              .join("、") || "无"
+          }}
+        </dd>
+      </dl>
+      <iframe
+        class="mail-draft-preview-frame"
+        title="邮件正文预览"
+        :srcdoc="previewDocument"
+        sandbox=""
+        referrerpolicy="no-referrer"
+      />
+    </el-dialog>
+
     <ReFriendPicker
       v-model:visible="selectorVisible"
       :model-value="form.recipientIds"
@@ -299,6 +297,31 @@ async function preview() {
 </template>
 
 <style lang="scss" scoped>
+.mail-draft-preview-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0 0 14px;
+
+  dt {
+    color: var(--el-text-color-secondary);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.mail-draft-preview-frame {
+  display: block;
+  width: 100%;
+  height: min(55vh, 500px);
+  background: #fff;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--ra-radius-md);
+}
+
 .mail-task-form {
   .mail-task-form__body {
     max-width: 1040px;

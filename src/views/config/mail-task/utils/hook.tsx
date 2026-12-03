@@ -170,13 +170,16 @@ export function useMailSendTask() {
         return;
       }
       await ElMessageBox.confirm(
-        `主题：${row.subject}<br/>收件人：${check.valid} 人<br/>发送后将进入异步发送队列。`,
+        h("div", [
+          h("div", `主题：${row.subject}`),
+          h("div", `收件人：${check.valid} 人`),
+          h("div", "发送后将进入异步发送队列。")
+        ]),
         "确认发送？",
         {
           confirmButtonText: "确认发送",
           cancelButtonText: "取消",
-          type: "warning",
-          dangerouslyUseHTMLString: true
+          type: "warning"
         }
       );
       sendLoadingMap.value[row.id] = true;
