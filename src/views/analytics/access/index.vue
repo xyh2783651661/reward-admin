@@ -362,7 +362,14 @@ const heatmapOption = computed(() => {
           }
         ])
     },
-    grid: { left: 4, right: 12, top: 8, bottom: 52, containLabel: true },
+    grid: {
+      left: 4,
+      right: 12,
+      top: 8,
+      bottom: 52,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel"
+    },
     xAxis: {
       type: "category",
       data: hours,

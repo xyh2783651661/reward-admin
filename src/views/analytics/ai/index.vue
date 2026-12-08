@@ -317,7 +317,14 @@ const scatterOption = computed(() => {
   const list = models.value.filter(m => m.total > 0);
   const maxTotal = Math.max(...list.map(m => m.total), 1);
   return {
-    grid: { left: 8, right: 24, top: 24, bottom: 8, containLabel: true },
+    grid: {
+      left: 8,
+      right: 24,
+      top: 24,
+      bottom: 8,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel"
+    },
     tooltip: {
       trigger: "item",
       formatter: (p: any) => {
