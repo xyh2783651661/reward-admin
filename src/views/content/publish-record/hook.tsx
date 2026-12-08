@@ -153,19 +153,25 @@ export function usePublishRecord() {
     return params;
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const { data } = await getPublishRecordPage(buildParams());
+      if (searchId !== latestSearchId) return;
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? form.size;
       pagination.currentPage = data?.current ?? form.current;
     } catch {
+      if (searchId !== latestSearchId) return;
       dataList.value = [];
       pagination.total = 0;
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
@@ -199,17 +205,23 @@ export function usePublishRecord() {
     onSearch();
   }
 
+  // 连续点开不同记录时，只展示最后点开的那条详情
+  let latestDetailId = 0;
+
   async function openDetail(id: number) {
+    const requestId = ++latestDetailId;
     detailVisible.value = true;
     detailLoading.value = true;
     detail.value = null;
     try {
       const { data } = await getPublishRecordDetail(id);
+      if (requestId !== latestDetailId) return;
       detail.value = data ?? null;
     } catch {
+      if (requestId !== latestDetailId) return;
       detail.value = null;
     } finally {
-      detailLoading.value = false;
+      if (requestId === latestDetailId) detailLoading.value = false;
     }
   }
 
@@ -254,43 +266,25 @@ export function usePublishRecord() {
     }
   ]);
 
+  /**
+   * 列按排障顺序排列：何时 → 结果 → 哪个平台 / 内容包 → 为什么失败 → 代价。
+   * 来源与执行机器属于低频排障字段，默认隐藏，可在列设置中打开；完整信息在详情中查看。
+   */
   const columns = computed<TableColumns[]>(() => [
-    { label: "业务日期", prop: "bizDate", minWidth: 110 },
     {
-      label: "内容包",
-      prop: "packageTitle",
-      minWidth: 140,
-      cellRenderer: ({ row }) =>
-        row.packageId ? (
-          <el-link
-            type="primary"
-            underline={false}
-            onClick={() => openPackage(row)}
-          >
-            {row.packageTitle || `包 ${row.packageId}`}
-          </el-link>
-        ) : (
-          <span>-</span>
-        )
-    },
-    {
-      label: "平台",
-      prop: "platformName",
-      minWidth: 120,
+      label: "发布时间",
+      prop: "finishedAt",
+      width: 168,
       cellRenderer: ({ row }) => (
-        <el-link
-          type="primary"
-          underline={false}
-          onClick={() => openPlatform(row.platformCode)}
-        >
-          {row.platformName || row.platformCode}
-        </el-link>
+        <span class="tabular-nums">
+          {formatDateTime(row.finishedAt || row.createdTime)}
+        </span>
       )
     },
     {
       label: "结果",
       prop: "status",
-      minWidth: 110,
+      width: 120,
       cellRenderer: ({ row, props }) => (
         <div class="flex items-center justify-center gap-1">
           <el-tag
@@ -309,9 +303,49 @@ export function usePublishRecord() {
       )
     },
     {
+      label: "平台",
+      prop: "platformName",
+      minWidth: 120,
+      cellRenderer: ({ row }) => (
+        <el-link
+          type="primary"
+          underline={false}
+          onClick={() => openPlatform(row.platformCode)}
+        >
+          {row.platformName || row.platformCode}
+        </el-link>
+      )
+    },
+    {
+      label: "内容包",
+      prop: "packageTitle",
+      minWidth: 160,
+      cellRenderer: ({ row }) => (
+        <div class="flex flex-col leading-tight">
+          {row.packageId ? (
+            <el-link
+              type="primary"
+              underline={false}
+              class="self-start"
+              onClick={() => openPackage(row)}
+            >
+              {row.packageTitle || `包 ${row.packageId}`}
+            </el-link>
+          ) : (
+            <span>-</span>
+          )}
+          {row.bizDate ? (
+            <span class="text-xs tabular-nums text-(--el-text-color-secondary)">
+              {row.bizDate}
+            </span>
+          ) : null}
+        </div>
+      )
+    },
+    {
       label: "失败归类",
       prop: "errorType",
-      minWidth: 120,
+      width: 120,
       cellRenderer: ({ row }) =>
         row.status === "success" ? (
           <span>-</span>
@@ -323,6 +357,7 @@ export function usePublishRecord() {
       label: "原因摘要",
       prop: "message",
       minWidth: 260,
+      showOverflowTooltip: true,
       cellRenderer: ({ row }) => {
         if (row.status === "success") return <span>-</span>;
         const first = (row.message || "").trim().split("\n")[0];
@@ -336,13 +371,17 @@ export function usePublishRecord() {
     {
       label: "耗时",
       prop: "durationMs",
-      minWidth: 90,
-      cellRenderer: ({ row }) => <span>{formatDuration(row.durationMs)}</span>
+      width: 90,
+      align: "right",
+      cellRenderer: ({ row }) => (
+        <span class="tabular-nums">{formatDuration(row.durationMs)}</span>
+      )
     },
     {
       label: "来源",
       prop: "source",
-      minWidth: 110,
+      width: 110,
+      hide: true,
       cellRenderer: ({ row, props }) => (
         <el-tag
           size={props.size}
@@ -357,19 +396,12 @@ export function usePublishRecord() {
       label: "执行机器",
       prop: "clientHost",
       minWidth: 130,
+      hide: true,
       cellRenderer: ({ row }) => (
         <span class="text-xs">
           {row.clientHost || "-"}
           {row.clientVersion ? ` / v${row.clientVersion}` : ""}
         </span>
-      )
-    },
-    {
-      label: "发布时间",
-      prop: "finishedAt",
-      minWidth: 165,
-      cellRenderer: ({ row }) => (
-        <span>{formatDateTime(row.finishedAt || row.createdTime)}</span>
       )
     },
     {
