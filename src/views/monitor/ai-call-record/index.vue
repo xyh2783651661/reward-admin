@@ -66,7 +66,7 @@ onMounted(() => {
         <pure-table
           ref="tableRef"
           row-key="id"
-          align-whole="center"
+          align-whole="left"
           table-layout="auto"
           adaptive
           showOverflowTooltip
