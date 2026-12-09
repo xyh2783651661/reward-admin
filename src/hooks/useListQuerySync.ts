@@ -96,6 +96,17 @@ export function useListQuerySync<T extends Record<string, any>>(
     }
   }
 
+  /** 是否存在偏离默认值的筛选条件（分页字段不算），用于区分「无数据」与「被筛选掉」 */
+  function hasActiveFilters() {
+    return keys.some(key => {
+      if (key === "current" || key === "size") return false;
+      const value = form[key];
+      const fallback = defaults[key];
+      if (isEmptyValue(value) && isEmptyValue(fallback)) return false;
+      return JSON.stringify(value) !== JSON.stringify(fallback);
+    });
+  }
+
   function buildQuery(): LocationQuery {
     const query: LocationQuery = {};
     for (const [key, value] of Object.entries(route.query)) {
@@ -150,6 +161,7 @@ export function useListQuerySync<T extends Record<string, any>>(
   return {
     hydrate,
     resetToDefaults,
+    hasActiveFilters,
     syncToUrl,
     isSelfNavigation,
     hasManagedKey

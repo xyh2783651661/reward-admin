@@ -8,6 +8,7 @@ import {
 } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { useCopyToClipboard } from "@pureadmin/utils";
 import { message } from "@/utils/message";
@@ -20,6 +21,9 @@ defineOptions({
 
 const {
   loading,
+  loadError,
+  isFiltered,
+  clearFilters,
   dataList,
   columns,
   searchFields,
@@ -129,7 +133,16 @@ watch(
           }"
           @page-size-change="handleSizeChange"
           @page-current-change="handleCurrentChange"
-        />
+        >
+          <template #empty>
+            <ReTableEmpty
+              :error="loadError"
+              :filtered="isFiltered"
+              @retry="refreshAll"
+              @reset="clearFilters"
+            />
+          </template>
+        </pure-table>
       </template>
     </PureTableBar>
 

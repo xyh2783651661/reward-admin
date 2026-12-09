@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useAiCallRecord } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 
 import View from "~icons/ep/view";
@@ -17,6 +18,9 @@ const tableRef = ref();
 const {
   form,
   loading,
+  loadError,
+  isFiltered,
+  clearFilters,
   columns,
   dataList,
   pagination,
@@ -83,6 +87,14 @@ onMounted(() => {
           @page-size-change="handleSizeChange"
           @page-current-change="handleCurrentChange"
         >
+          <template #empty>
+            <ReTableEmpty
+              :error="loadError"
+              :filtered="isFiltered"
+              @retry="onSearch"
+              @reset="clearFilters"
+            />
+          </template>
           <template #operation="{ row }">
             <el-button
               class="reset-margin outline-hidden!"

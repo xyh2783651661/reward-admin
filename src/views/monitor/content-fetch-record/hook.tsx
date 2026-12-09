@@ -141,22 +141,27 @@ export function useContentFetchRecord() {
   });
 
   // 筛选与分页同步到 URL：刷新还原、链接分享、浏览器后退都能回到同一视图
-  const { syncToUrl, resetToDefaults } = useListQuerySync(form, {
-    keys: [
-      "sourceKey",
-      "contentType",
-      "status",
-      "bizDate",
-      "traceId",
-      "requestTime",
-      "current",
-      "size"
-    ],
-    onExternalChange: () => onSearch()
-  });
+  const { syncToUrl, resetToDefaults, hasActiveFilters } = useListQuerySync(
+    form,
+    {
+      keys: [
+        "sourceKey",
+        "contentType",
+        "status",
+        "bizDate",
+        "traceId",
+        "requestTime",
+        "current",
+        "size"
+      ],
+      onExternalChange: () => onSearch()
+    }
+  );
 
   const dataList = ref<ContentFetchRecordPageItem[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
+  const isFiltered = ref(false);
   const { loading: exportLoading, runExport } = useDownload();
 
   const pagination = reactive<PaginationProps>({
@@ -458,6 +463,8 @@ export function useContentFetchRecord() {
         await getContentFetchRecordPage<ContentFetchRecordPageItem>(payload);
       if (searchId !== latestSearchId) return;
 
+      loadError.value = "";
+      isFiltered.value = hasActiveFilters();
       dataList.value = data.records ?? [];
       pagination.total = data.total ?? 0;
       pagination.pageSize = data.size ?? form.size;
@@ -465,6 +472,7 @@ export function useContentFetchRecord() {
     } catch (error) {
       if (searchId !== latestSearchId) return;
       console.error("加载内容源抓取流水失败", error);
+      loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
       dataList.value = [];
       pagination.total = 0;
       message("加载内容源抓取流水失败", { type: "error" });
@@ -476,6 +484,11 @@ export function useContentFetchRecord() {
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
+    resetToDefaults();
+    onSearch();
+  }
+
+  function clearFilters() {
     resetToDefaults();
     onSearch();
   }
@@ -543,6 +556,9 @@ export function useContentFetchRecord() {
   return {
     form,
     loading,
+    loadError,
+    isFiltered,
+    clearFilters,
     columns,
     itemColumns,
     itemsVisible,

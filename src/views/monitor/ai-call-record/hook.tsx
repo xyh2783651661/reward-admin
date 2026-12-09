@@ -136,26 +136,31 @@ export function useAiCallRecord(_tableRef?: Ref) {
   });
 
   // 筛选与分页同步到 URL：支持从数据分析中心下钻、刷新还原与链接分享
-  const { syncToUrl, resetToDefaults } = useListQuerySync(form, {
-    keys: [
-      "id",
-      "bizType",
-      "bizId",
-      "model",
-      "templateName",
-      "status",
-      "operator",
-      "traceId",
-      "actualModel",
-      "requestTime",
-      "current",
-      "size"
-    ],
-    onExternalChange: () => onSearch()
-  });
+  const { syncToUrl, resetToDefaults, hasActiveFilters } = useListQuerySync(
+    form,
+    {
+      keys: [
+        "id",
+        "bizType",
+        "bizId",
+        "model",
+        "templateName",
+        "status",
+        "operator",
+        "traceId",
+        "actualModel",
+        "requestTime",
+        "current",
+        "size"
+      ],
+      onExternalChange: () => onSearch()
+    }
+  );
 
   const dataList = ref<AiCallRecordPageItem[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
+  const isFiltered = ref(false);
   const { loading: exportLoading, runExport } = useDownload();
 
   const pagination = reactive<PaginationProps>({
@@ -439,6 +444,8 @@ export function useAiCallRecord(_tableRef?: Ref) {
       const { data } = await getAiCallRecordPage<AiCallRecordPageItem>(payload);
       if (searchId !== latestSearchId) return;
 
+      loadError.value = "";
+      isFiltered.value = hasActiveFilters();
       dataList.value = data.records ?? [];
       pagination.total = data.total ?? 0;
       pagination.pageSize = data.size ?? form.size;
@@ -446,6 +453,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
     } catch (error) {
       if (searchId !== latestSearchId) return;
       console.error("加载 AI 调用记录失败", error);
+      loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
       dataList.value = [];
       pagination.total = 0;
       message("加载 AI 调用记录失败", { type: "error" });
@@ -457,6 +465,11 @@ export function useAiCallRecord(_tableRef?: Ref) {
   function resetForm(formEl) {
     if (!formEl) return;
     formEl.resetFields();
+    resetToDefaults();
+    onSearch();
+  }
+
+  function clearFilters() {
     resetToDefaults();
     onSearch();
   }
@@ -549,6 +562,9 @@ export function useAiCallRecord(_tableRef?: Ref) {
   return {
     form,
     loading,
+    loadError,
+    isFiltered,
+    clearFilters,
     columns,
     dataList,
     pagination,
