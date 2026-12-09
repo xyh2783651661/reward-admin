@@ -126,18 +126,24 @@ export function useVersionLog(_tableRef?: Ref) {
     onSearch();
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const { data } = await getRewardApkVersionsList(toRaw(form));
-      dataList.value = data.records;
-      pagination.total = data.total;
-      pagination.pageSize = data.size;
-      pagination.currentPage = data.current;
+      if (searchId !== latestSearchId) return;
+      dataList.value = data?.records ?? [];
+      pagination.total = data?.total ?? 0;
+      pagination.pageSize = data?.size ?? pagination.pageSize;
+      pagination.currentPage = data?.current ?? pagination.currentPage;
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       ElMessage.error((error as Error)?.message || "加载版本列表失败");
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
