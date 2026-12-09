@@ -34,6 +34,9 @@ const {
   openPlatform,
   loadPlatforms,
   applyRouteQuery,
+  isSelfNavigation,
+  hasManagedKey,
+  syncToUrl,
   onSearch,
   refreshAll,
   handleSearch,
@@ -66,8 +69,13 @@ const route = useRoute();
 const pagePath = route.path;
 watch(
   () => route.query,
-  async () => {
-    if (route.path !== pagePath) return;
+  async query => {
+    if (route.path !== pagePath || isSelfNavigation(query)) return;
+    // 切回缓存标签页时地址常不带 query：保留当前筛选并补写回 URL
+    if (!hasManagedKey(query)) {
+      syncToUrl();
+      return;
+    }
     applyRouteQuery();
     await refreshAll();
   }
