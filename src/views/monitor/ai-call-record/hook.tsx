@@ -5,6 +5,9 @@ import { reactive, ref, toRaw, type Ref, onMounted, computed } from "vue";
 import { useRoute } from "vue-router";
 import { addDialog } from "@/components/ReDialog";
 import { message } from "@/utils/message";
+import { formatDuration } from "@/utils/format";
+import { useRenderIcon } from "@/components/ReIcon/src/hooks";
+import DocumentCopy from "~icons/ep/document-copy";
 import type { PaginationProps } from "@pureadmin/table";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { useDownload } from "@/hooks/useDownload";
@@ -240,8 +243,9 @@ export function useAiCallRecord(_tableRef?: Ref) {
           <span
             class="tabular-nums"
             style={{ color: `var(--el-color-${getCostType(row.costTimeMs)})` }}
+            title={`${row.costTimeMs.toLocaleString()} ms`}
           >
-            {`${row.costTimeMs.toLocaleString()} ms`}
+            {formatDuration(row.costTimeMs)}
           </span>
         )
     },
@@ -279,13 +283,27 @@ export function useAiCallRecord(_tableRef?: Ref) {
       minWidth: 200,
       cellRenderer: ({ row }) =>
         row.traceId ? (
-          <span
-            onDblclick={() => copyTraceId(row.traceId)}
-            title="双击复制"
-            class="cursor-copy font-mono text-xs"
-          >
-            {row.traceId}
-          </span>
+          <div class="flex items-center gap-1 min-w-0">
+            <span
+              onDblclick={() => copyTraceId(row.traceId)}
+              title={row.traceId}
+              class="truncate font-mono text-xs"
+            >
+              {row.traceId}
+            </span>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              aria-label="复制 TraceId"
+              title="复制 TraceId"
+              icon={useRenderIcon(DocumentCopy)}
+              onClick={(e: MouseEvent) => {
+                e.stopPropagation();
+                copyTraceId(row.traceId);
+              }}
+            />
+          </div>
         ) : (
           <span>-</span>
         )
