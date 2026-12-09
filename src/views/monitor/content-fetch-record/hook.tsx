@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { copyTextToClipboard } from "@pureadmin/utils";
 import { formatDuration } from "@/utils/format";
 import { reactive, ref, toRaw, onMounted, computed } from "vue";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { message } from "@/utils/message";
 import type { PaginationProps } from "@pureadmin/table";
 import type { SearchField } from "@/components/ReSearchBar/types";
@@ -137,6 +138,21 @@ export function useContentFetchRecord() {
     requestTime: [] as string[],
     current: 1,
     size: 10
+  });
+
+  // 筛选与分页同步到 URL：刷新还原、链接分享、浏览器后退都能回到同一视图
+  const { syncToUrl, resetToDefaults } = useListQuerySync(form, {
+    keys: [
+      "sourceKey",
+      "contentType",
+      "status",
+      "bizDate",
+      "traceId",
+      "requestTime",
+      "current",
+      "size"
+    ],
+    onExternalChange: () => onSearch()
   });
 
   const dataList = ref<ContentFetchRecordPageItem[]>([]);
@@ -434,6 +450,7 @@ export function useContentFetchRecord() {
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
+    syncToUrl();
 
     try {
       const payload = buildRequest(toRaw(form));
@@ -459,8 +476,7 @@ export function useContentFetchRecord() {
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
-    form.current = 1;
-    form.size = 10;
+    resetToDefaults();
     onSearch();
   }
 

@@ -1,6 +1,7 @@
 import { ref, reactive, computed } from "vue";
 import { formatDuration } from "@/utils/format";
-import { useRoute, useRouter } from "vue-router";
+import { useRouter } from "vue-router";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { gotoPublishPackage, gotoPublishPlatform } from "../publish-nav";
 import {
   getPublishRecordPage,
@@ -56,6 +57,26 @@ export function usePublishRecord() {
     size: 10
   });
 
+  // 筛选与分页同步到 URL：刷新还原、链接分享；外部跳入由页面的 route watcher 处理
+  const {
+    hydrate,
+    resetToDefaults,
+    syncToUrl,
+    isSelfNavigation,
+    hasManagedKey
+  } = useListQuerySync(form, {
+    keys: [
+      "dateRange",
+      "platformCode",
+      "status",
+      "errorType",
+      "packageId",
+      "current",
+      "size"
+    ],
+    numberKeys: ["packageId"]
+  });
+
   const pagination = reactive<PaginationProps>({
     total: 0,
     pageSize: 10,
@@ -68,7 +89,6 @@ export function usePublishRecord() {
   const detailLoading = ref(false);
   const detail = ref<PublishRecord | null>(null);
 
-  const route = useRoute();
   const router = useRouter();
 
   /**
@@ -114,17 +134,9 @@ export function usePublishRecord() {
    * 想追问「之前失败过几次」就得带着包与平台跳过来，否则要在这边重新筛选一遍。
    */
   function applyRouteQuery() {
-    const q = route.query;
-    const packageId = Number(q.packageId);
-    // 每次都整体覆盖而不是只叠加：页面被缓存复用时，
+    // 整体覆盖而不是只叠加：页面被缓存复用时，
     // 上一次带进来的包 / 平台过滤不能残留到这一次的跳转里
-    form.packageId =
-      Number.isFinite(packageId) && packageId > 0 ? packageId : undefined;
-    form.platformCode =
-      typeof q.platformCode === "string" ? q.platformCode : "";
-    form.status = typeof q.status === "string" ? q.status : "";
-    form.errorType = typeof q.errorType === "string" ? q.errorType : "";
-    form.current = 1;
+    hydrate();
   }
 
   /**
@@ -154,6 +166,7 @@ export function usePublishRecord() {
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
+    syncToUrl();
     try {
       const { data } = await getPublishRecordPage(buildParams());
       if (searchId !== latestSearchId) return;
@@ -182,10 +195,8 @@ export function usePublishRecord() {
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
-    // packageId 只来自 URL、没有对应的搜索项，resetFields 清不掉，需手动清除
-    form.packageId = undefined;
-    form.current = 1;
-    form.size = 10;
+    // packageId 只来自 URL、没有对应的搜索项，resetFields 清不掉，统一回到默认值
+    resetToDefaults();
     refreshAll();
   }
 
@@ -438,6 +449,9 @@ export function usePublishRecord() {
     openPlatform,
     loadPlatforms,
     applyRouteQuery,
+    isSelfNavigation,
+    hasManagedKey,
+    syncToUrl,
     onSearch,
     refreshAll,
     handleSearch,

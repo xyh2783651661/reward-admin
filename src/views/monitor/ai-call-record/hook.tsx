@@ -2,7 +2,7 @@ import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
 import { copyTextToClipboard } from "@pureadmin/utils";
 import { reactive, ref, toRaw, type Ref, onMounted, computed } from "vue";
-import { useRoute } from "vue-router";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { addDialog } from "@/components/ReDialog";
 import { message } from "@/utils/message";
 import { formatDuration } from "@/utils/format";
@@ -120,24 +120,38 @@ function buildRequest(form: Record<string, any>): AiCallRecordPageReq {
 }
 
 export function useAiCallRecord(_tableRef?: Ref) {
-  // 支持从数据分析中心下钻：读取 URL query 预填筛选条件
-  const route = useRoute();
-  const queryText = (key: string) =>
-    typeof route.query[key] === "string" ? (route.query[key] as string) : "";
-
   const form = reactive({
-    id: queryText("id"),
-    bizType: queryText("bizType"),
-    bizId: queryText("bizId"),
-    model: queryText("model"),
+    id: "",
+    bizType: "",
+    bizId: "",
+    model: "",
     templateName: "",
-    status: queryText("status"),
+    status: "",
     operator: "",
-    traceId: queryText("traceId"),
+    traceId: "",
     actualModel: "",
     requestTime: [] as string[],
     current: 1,
     size: 10
+  });
+
+  // 筛选与分页同步到 URL：支持从数据分析中心下钻、刷新还原与链接分享
+  const { syncToUrl, resetToDefaults } = useListQuerySync(form, {
+    keys: [
+      "id",
+      "bizType",
+      "bizId",
+      "model",
+      "templateName",
+      "status",
+      "operator",
+      "traceId",
+      "actualModel",
+      "requestTime",
+      "current",
+      "size"
+    ],
+    onExternalChange: () => onSearch()
   });
 
   const dataList = ref<AiCallRecordPageItem[]>([]);
@@ -418,6 +432,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
+    syncToUrl();
 
     try {
       const payload = buildRequest(toRaw(form));
@@ -442,8 +457,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
   function resetForm(formEl) {
     if (!formEl) return;
     formEl.resetFields();
-    form.current = 1;
-    form.size = 10;
+    resetToDefaults();
     onSearch();
   }
 
