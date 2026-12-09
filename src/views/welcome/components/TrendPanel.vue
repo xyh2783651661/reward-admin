@@ -196,7 +196,8 @@ function buildOption(index: number): EChartsOption {
       left: 0,
       right: showFailRate ? 36 : 4,
       bottom: isLast ? 20 : 4,
-      containLabel: true
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel"
     },
     xAxis: {
       type: "category",
