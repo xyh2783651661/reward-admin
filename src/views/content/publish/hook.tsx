@@ -342,10 +342,15 @@ export function usePublishPackage() {
     }
   ]);
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const { data } = await getPublishPackagePage({ ...form });
+      if (searchId !== latestSearchId) return;
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? form.size;
@@ -353,11 +358,12 @@ export function usePublishPackage() {
       // 不阻塞列表渲染：发布结果晚到几百毫秒不影响先看到包本身
       void loadPublishResults(dataList.value);
     } catch {
+      if (searchId !== latestSearchId) return;
       dataList.value = [];
       pagination.total = 0;
       publishResults.value = {};
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
