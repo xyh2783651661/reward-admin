@@ -1,4 +1,5 @@
 import { ref, reactive, computed } from "vue";
+import { formatDuration } from "@/utils/format";
 import { useRoute, useRouter } from "vue-router";
 import { gotoPublishPackage, gotoPublishPlatform } from "../publish-nav";
 import {
@@ -37,13 +38,7 @@ function formatDateTime(v?: string | null) {
     .slice(0, 19);
 }
 
-/** 毫秒转人类可读：超过 1 分钟用分钟，否则用秒 */
-export function formatDuration(ms?: number | null) {
-  if (ms === null || ms === undefined) return "-";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
-}
+export { formatDuration };
 
 export function usePublishRecord() {
   // ========== 列表 ==========

@@ -1,6 +1,7 @@
 import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
 import { copyTextToClipboard } from "@pureadmin/utils";
+import { formatDuration } from "@/utils/format";
 import { reactive, ref, toRaw, onMounted, computed } from "vue";
 import { message } from "@/utils/message";
 import type { PaginationProps } from "@pureadmin/table";
@@ -339,8 +340,9 @@ export function useContentFetchRecord() {
           <span
             class="tabular-nums"
             style={{ color: `var(--el-color-${getCostType(row.costTimeMs)})` }}
+            title={`${row.costTimeMs.toLocaleString()} ms`}
           >
-            {`${row.costTimeMs.toLocaleString()} ms`}
+            {formatDuration(row.costTimeMs)}
           </span>
         )
     },
