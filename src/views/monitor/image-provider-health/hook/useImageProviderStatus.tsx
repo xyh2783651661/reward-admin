@@ -116,12 +116,18 @@ export function useImageProviderStatus() {
     selectedProviders.value = filteredList.value.map(i => i.provider);
   }
 
+  // 探测 / 启停 / 搜索都会刷新概览，只采纳最后一次请求的结果
+  let latestStatsId = 0;
+
   async function loadStats() {
+    const statsId = ++latestStatsId;
     try {
       const { data } =
         await getImageProviderStatsOverview<ImageProviderStatsOverview>();
+      if (statsId !== latestStatsId) return;
       Object.assign(statsOverview, data);
     } catch (error) {
+      if (statsId !== latestStatsId) return;
       message(getErrorMessage(error, "加载统计概览失败"), { type: "error" });
     }
   }
