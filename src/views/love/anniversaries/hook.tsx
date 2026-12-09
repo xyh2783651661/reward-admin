@@ -80,17 +80,23 @@ export function useAnniversaries(_tableRef?: Ref) {
     { label: "操作", fixed: "right", width: 160, slot: "operation" }
   ];
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const { data } = await getAnniversaryList();
+      if (searchId !== latestSearchId) return;
       dataList.value = getAnniversaryRows(data).map(normalizeAnniversary);
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       console.error(error);
       dataList.value = [];
       message("加载纪念日列表失败", { type: "error" });
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 

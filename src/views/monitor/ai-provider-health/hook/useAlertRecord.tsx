@@ -222,11 +222,16 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
     }
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const payload = buildRequest(toRaw(form));
       const { data } = await getAlertRecordPage<AlertRecordItem>(payload);
+      if (searchId !== latestSearchId) return;
 
       dataList.value = data.records ?? [];
       pagination.total = data.total ?? 0;
@@ -234,12 +239,13 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
       pagination.currentPage = data.current ?? form.current;
       selectedRows.value = [];
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       console.error("加载告警记录失败", error);
       dataList.value = [];
       pagination.total = 0;
       message("加载告警记录失败", { type: "error" });
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 

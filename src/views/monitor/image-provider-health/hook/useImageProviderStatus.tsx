@@ -126,7 +126,11 @@ export function useImageProviderStatus() {
     }
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       // 来源数量有限，卡片看板一次性拉取全部（复用分页接口，size 放大）
@@ -135,6 +139,7 @@ export function useImageProviderStatus() {
           current: 1,
           size: 100
         });
+      if (searchId !== latestSearchId) return;
       dataList.value = (data.records ?? []).map(item => ({
         ...item,
         _probing: false,
@@ -148,11 +153,12 @@ export function useImageProviderStatus() {
       );
       await loadStats();
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       console.error("加载图片来源健康数据失败", error);
       dataList.value = [];
       message("加载图片来源健康数据失败", { type: "error" });
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
