@@ -1,5 +1,6 @@
 import { ref, reactive, computed } from "vue";
 import { formatDuration } from "@/utils/format";
+import { getErrorMessage } from "@/utils/error";
 import { useRouter } from "vue-router";
 import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { gotoPublishPackage, gotoPublishPlatform } from "../publish-nav";
@@ -44,6 +45,8 @@ export { formatDuration };
 export function usePublishRecord() {
   // ========== 列表 ==========
   const loading = ref(false);
+  const loadError = ref("");
+  const isFiltered = ref(false);
   const dataList = ref<PublishRecord[]>([]);
   const platforms = ref<PublishPlatform[]>([]);
 
@@ -61,6 +64,7 @@ export function usePublishRecord() {
   const {
     hydrate,
     resetToDefaults,
+    hasActiveFilters,
     syncToUrl,
     isSelfNavigation,
     hasManagedKey
@@ -170,12 +174,15 @@ export function usePublishRecord() {
     try {
       const { data } = await getPublishRecordPage(buildParams());
       if (searchId !== latestSearchId) return;
+      loadError.value = "";
+      isFiltered.value = hasActiveFilters();
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? form.size;
       pagination.currentPage = data?.current ?? form.current;
-    } catch {
+    } catch (error) {
       if (searchId !== latestSearchId) return;
+      loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
       dataList.value = [];
       pagination.total = 0;
     } finally {
@@ -196,6 +203,11 @@ export function usePublishRecord() {
     if (!formEl) return;
     formEl.resetFields();
     // packageId 只来自 URL、没有对应的搜索项，resetFields 清不掉，统一回到默认值
+    resetToDefaults();
+    refreshAll();
+  }
+
+  function clearFilters() {
     resetToDefaults();
     refreshAll();
   }
@@ -435,6 +447,9 @@ export function usePublishRecord() {
 
   return {
     loading,
+    loadError,
+    isFiltered,
+    clearFilters,
     dataList,
     columns,
     searchFields,
