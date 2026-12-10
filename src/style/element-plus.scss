@@ -25,16 +25,6 @@
   padding: 0 !important;
 }
 
-/* 表格溢出提示：限制宽度并保留换行，避免超长错误信息/URL 撑满整屏 */
-.el-table .el-popper {
-  max-width: min(560px, 80vw);
-  max-height: 320px;
-  overflow-y: auto;
-  line-height: 1.6;
-  word-break: break-all;
-  white-space: pre-wrap;
-}
-
 /* nprogress 适配 element-plus 的主题色 */
 #nprogress {
   & .bar {
