@@ -73,6 +73,10 @@ export function getPoolLabel(pool?: string) {
 export function useGeoProviderStatus() {
   const dataList = ref<ProviderCardItem[]>([]);
   const loading = ref(true);
+  /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
+  const refreshing = ref(false);
+  const lastUpdated = ref<number | null>(null);
+  const keyword = ref("");
   const selectedProviders = ref<{ poolName?: string; provider: string }[]>([]);
   const statusFilter = ref<StatusFilter>("all");
   const batchWorking = ref(false);
@@ -109,6 +113,14 @@ export function useGeoProviderStatus() {
       list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
     } else if (statusFilter.value !== "all") {
       list = list.filter(i => i.status === statusFilter.value);
+    }
+    const kw = keyword.value.trim().toLowerCase();
+    if (kw) {
+      list = list.filter(i =>
+        `${i.provider} ${i.poolName ?? ""} ${getPoolLabel(i.poolName)}`
+          .toLowerCase()
+          .includes(kw)
+      );
     }
     return [...list].sort((a, b) => {
       const sa = STATUS_SEVERITY[a.status] ?? 9;
@@ -174,7 +186,8 @@ export function useGeoProviderStatus() {
 
   async function onSearch() {
     const searchId = ++latestSearchId;
-    loading.value = true;
+    if (lastUpdated.value == null) loading.value = true;
+    refreshing.value = true;
     try {
       const { data } = await getGeoProviderHealthPage<GeoProviderHealthItem>({
         current: 1,
@@ -195,13 +208,18 @@ export function useGeoProviderStatus() {
         names.has(`${p.poolName}|${p.provider}`)
       );
       await loadStats();
+      lastUpdated.value = Date.now();
     } catch (error) {
       if (searchId !== latestSearchId) return;
       console.error("加载地理来源健康数据失败", error);
-      dataList.value = [];
+      // 静默刷新失败时保留已有卡片，只提示错误
+      if (lastUpdated.value == null) dataList.value = [];
       message("加载地理来源健康数据失败", { type: "error" });
     } finally {
-      if (searchId === latestSearchId) loading.value = false;
+      if (searchId === latestSearchId) {
+        loading.value = false;
+        refreshing.value = false;
+      }
     }
   }
 
@@ -329,6 +347,9 @@ export function useGeoProviderStatus() {
 
   return {
     loading,
+    refreshing,
+    lastUpdated,
+    keyword,
     filteredList,
     statsOverview,
     statusFilter,

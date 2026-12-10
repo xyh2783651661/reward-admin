@@ -57,6 +57,10 @@ export const getReasonLabel = createReasonLabelGetter(REASON_LABEL_MAP);
 export function useProviderStatus() {
   const dataList = ref<ProviderCardItem[]>([]);
   const loading = ref(true);
+  /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
+  const refreshing = ref(false);
+  const lastUpdated = ref<number | null>(null);
+  const keyword = ref("");
   /** 勾选的 provider 名单（卡片复选框） */
   const selectedProviders = ref<string[]>([]);
   /** 统计条点击过滤 */
@@ -83,6 +87,10 @@ export function useProviderStatus() {
       list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
     } else if (statusFilter.value !== "all") {
       list = list.filter(i => i.status === statusFilter.value);
+    }
+    const kw = keyword.value.trim().toLowerCase();
+    if (kw) {
+      list = list.filter(i => i.provider.toLowerCase().includes(kw));
     }
     return [...list].sort((a, b) => {
       const sa = STATUS_SEVERITY[a.status] ?? 9;
@@ -132,7 +140,8 @@ export function useProviderStatus() {
 
   async function onSearch() {
     const searchId = ++latestSearchId;
-    loading.value = true;
+    if (lastUpdated.value == null) loading.value = true;
+    refreshing.value = true;
     try {
       // 供应商数量有限，卡片看板一次性拉取全部��复用分页接口，size 放大）
       const { data } = await getProviderHealthPage<ProviderHealthItem>({
@@ -152,13 +161,18 @@ export function useProviderStatus() {
         names.has(p)
       );
       await loadStats();
+      lastUpdated.value = Date.now();
     } catch (error) {
       if (searchId !== latestSearchId) return;
       console.error("加载供应商健康数据失败", error);
-      dataList.value = [];
+      // 静默刷新失败时保留已有卡片，只提示错误
+      if (lastUpdated.value == null) dataList.value = [];
       message("加载供应商健康数据失败", { type: "error" });
     } finally {
-      if (searchId === latestSearchId) loading.value = false;
+      if (searchId === latestSearchId) {
+        loading.value = false;
+        refreshing.value = false;
+      }
     }
   }
 
@@ -266,6 +280,9 @@ export function useProviderStatus() {
 
   return {
     loading,
+    refreshing,
+    lastUpdated,
+    keyword,
     dataList,
     filteredList,
     statsOverview,
