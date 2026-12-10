@@ -247,7 +247,9 @@ export function useAiCallRecord(_tableRef?: Ref) {
       // 静默降级——计费口径与模型能力都可能与预期不同，列表里必须能一眼看出。
       label: "实际模型",
       prop: "actualModel",
-      minWidth: 180,
+      minWidth: 220,
+      // 单元格自带说明 tooltip，关闭表格级溢出提示避免两层叠加
+      showOverflowTooltip: false,
       cellRenderer: ({ row }) => renderActualModel(row)
     },
     {
