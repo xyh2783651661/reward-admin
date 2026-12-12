@@ -10,7 +10,7 @@ interface FormItemProps {
   text: string;
   mood: string;
   location: LocationItem;
-  media: string[];
+  mediaIds: string[];
 }
 
 interface FormProps {

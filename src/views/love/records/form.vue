@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref } from "vue";
 import { formRules } from "./utils/rule";
 import { FormProps } from "./utils/types";
 import {
   uploadMedia,
-  deleteMedia,
+  getPendingMedia,
+  type LoveMedia,
   getMediaViewUrl,
   getMediaThumbnailUrl
 } from "@/api/love";
 import { ReImageViewer } from "@/components/ReImageViewer";
 import { message } from "@/utils/message";
-import { ElMessageBox } from "element-plus";
 import type { UploadRawFile } from "element-plus";
 
 const props = withDefaults(defineProps<FormProps>(), {
@@ -20,91 +20,59 @@ const props = withDefaults(defineProps<FormProps>(), {
     text: "",
     mood: "",
     location: { name: "", latitude: 0, longitude: 0 },
-    media: []
+    mediaIds: []
   })
 });
 
 const ruleFormRef = ref();
 const newFormInline = ref(props.formInline);
 const uploadLoading = ref(false);
-const mediaList = ref<any[]>([]);
+const pending = ref<LoveMedia[]>([]);
+const pendingLoading = ref(false);
+const pendingPage = ref(1);
+const pendingTotal = ref(0);
+const pageSize = 20;
+let requestId = 0;
 
-// 监听 media 变化，初始化媒体列表
-watch(
-  () => props.formInline.media,
-  val => {
-    if (Array.isArray(val) && val.length > 0) {
-      // 如果是对象数组，直接使用；如果是ID数组，转换为对象数组
-      if (typeof val[0] === "object") {
-        mediaList.value = [...val];
-      } else {
-        mediaList.value = val.map(id => ({ id, isNew: false }));
-      }
-    } else {
-      mediaList.value = [];
-    }
-  },
-  { immediate: true }
-);
-
-// 获取媒体URL
-function getMediaUrl(item: any) {
-  return getMediaViewUrl(item.id);
+async function loadPending(page: number) {
+  const id = ++requestId;
+  pendingLoading.value = true;
+  try {
+    const { data } = await getPendingMedia({ current: page, size: pageSize });
+    if (id !== requestId) return;
+    pending.value = data.records;
+    pendingTotal.value = data.total;
+    pendingPage.value = page;
+  } catch {
+    if (id !== requestId) return;
+    pending.value = [];
+    pendingTotal.value = 0;
+    message("待关联文件加载失败", { type: "error" });
+  } finally {
+    if (id === requestId) pendingLoading.value = false;
+  }
 }
 
-function getMediaThumbUrl(item: any) {
-  return getMediaThumbnailUrl(item.id);
+function attach(id: string) {
+  const selected = newFormInline.value.mediaIds;
+  if (!selected.includes(id)) selected.push(id);
 }
 
-// 上传图片
 async function handleUpload(file: UploadRawFile) {
   uploadLoading.value = true;
   try {
     const result = await uploadMedia([file]);
-    if (result.code === 200 && result.data?.length) {
-      const newMedia = result.data[0];
-      mediaList.value.push({ ...newMedia, isNew: true });
-      updateFormMedia();
-      message("上传成功", { type: "success" });
-    } else {
-      message(result.msg || "上传失败", { type: "error" });
+    if (result.code !== 200 || !result.data?.media?.length) {
+      message("未收到上传文件，请重试", { type: "error" });
+      return;
     }
+    result.data.media.forEach(item => attach(item.id));
+    message("上传成功，保存记录后生效", { type: "success" });
   } catch {
     message("上传失败", { type: "error" });
   } finally {
     uploadLoading.value = false;
   }
-}
-
-// 删除图片
-async function handleDeleteMedia(item: any, index: number) {
-  try {
-    await ElMessageBox.confirm("是否确认删除该图片？", "提示", {
-      confirmButtonText: "确定",
-      cancelButtonText: "取消",
-      type: "warning"
-    });
-
-    // 如果是已存在的媒体，需要调用删除接口
-    if (!item.isNew && item.id) {
-      const result = await deleteMedia(item.id);
-      if (result.code !== 200) {
-        message(result.msg || "删除失败", { type: "error" });
-        return;
-      }
-    }
-
-    mediaList.value.splice(index, 1);
-    updateFormMedia();
-    message("删除成功", { type: "success" });
-  } catch {
-    // cancelled
-  }
-}
-
-// 更新表单中的media字段
-function updateFormMedia() {
-  newFormInline.value.media = mediaList.value.map(item => item.id);
 }
 
 // 上传前校验
@@ -126,7 +94,7 @@ function getRef() {
   return ruleFormRef.value;
 }
 
-defineExpose({ getRef });
+defineExpose({ getRef, uploadLoading });
 </script>
 
 <template>
@@ -171,34 +139,35 @@ defineExpose({ getRef });
       />
     </el-form-item>
 
-    <el-form-item label="图片">
+    <el-form-item label="附件">
       <div class="media-upload-area">
         <!-- 已有图片列表 -->
-        <div v-if="mediaList.length" class="media-preview-list">
+        <div v-if="newFormInline.mediaIds.length" class="media-preview-list">
           <div
-            v-for="(item, index) in mediaList"
-            :key="item.id"
+            v-for="(id, index) in newFormInline.mediaIds"
+            :key="id"
             class="media-preview-item"
           >
             <ReImageViewer
-              :src="getMediaThumbUrl(item)"
-              :preview-src-list="mediaList.map(m => getMediaUrl(m))"
+              :src="getMediaThumbnailUrl(id)"
+              :preview-src-list="[getMediaViewUrl(id)]"
               fit="cover"
             />
             <div class="media-preview-overlay">
               <el-button
                 type="danger"
-                :icon="'ep:delete'"
-                circle
+                title="保存后解除关联，保留文件"
                 size="small"
-                @click="handleDeleteMedia(item, index)"
-              />
+                @click="newFormInline.mediaIds.splice(index, 1)"
+                >移除</el-button
+              >
             </div>
           </div>
         </div>
 
         <!-- 上传按钮 -->
         <el-upload
+          :disabled="uploadLoading"
           :show-file-list="false"
           :before-upload="beforeUpload"
           :http-request="({ file }) => handleUpload(file)"
@@ -213,7 +182,44 @@ defineExpose({ getRef });
           </div>
         </el-upload>
       </div>
-      <div class="upload-tip">支持 jpg、png、gif 格式，单张图片不超过 10MB</div>
+      <div class="upload-tip">
+        图片需小于 10 MB。移除后保存，文件会回到待关联列表。
+      </div>
+    </el-form-item>
+    <el-form-item label="待关联">
+      <el-select
+        :model-value="null"
+        placeholder="选择已上传的文件"
+        no-data-text="暂无待关联文件"
+        :loading="pendingLoading"
+        @visible-change="open => open && loadPending(1)"
+        @change="attach"
+      >
+        <el-option
+          v-for="item in pending"
+          :key="item.id"
+          :value="item.id"
+          :label="item.fileName || item.id"
+          :disabled="newFormInline.mediaIds.includes(item.id)"
+        >
+          <img
+            :src="getMediaThumbnailUrl(item.id)"
+            class="mr-2 inline-block size-6 object-cover"
+            alt=""
+          />
+          {{ item.fileName || item.id }}
+        </el-option>
+        <template v-if="pendingTotal > pageSize" #footer>
+          <el-pagination
+            size="small"
+            layout="prev, pager, next"
+            :total="pendingTotal"
+            :current-page="pendingPage"
+            :page-size="pageSize"
+            @current-change="loadPending"
+          />
+        </template>
+      </el-select>
     </el-form-item>
   </el-form>
 </template>

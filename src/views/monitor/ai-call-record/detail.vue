@@ -12,10 +12,10 @@ import {
   DetailSummary,
   useDetailCopy,
   type DetailFieldItem,
-  type DetailSummaryItem,
-  type DetailTagType
+  type DetailSummaryItem
 } from "@/components/ReDetail";
-import type { AiCallRecordDetail, AiCallRecordStatus } from "./types";
+import type { AiCallRecordDetail } from "./types";
+import { getStatusType } from "./status";
 
 type ContentViewMode = "raw" | "markdown";
 
@@ -111,16 +111,6 @@ function createContentTab(
   };
 }
 
-function getStatusType(status?: AiCallRecordStatus): DetailTagType {
-  const normalized = `${status ?? ""}`.toUpperCase();
-
-  if (normalized === "SUCCESS") return "success";
-  if (["FAILED", "ERROR"].includes(normalized)) return "danger";
-  if (["RUNNING", "PROCESSING"].includes(normalized)) return "warning";
-  if (["PENDING", "WAITING", "INIT"].includes(normalized)) return "info";
-  return "primary";
-}
-
 function getViewMode(name: string): ContentViewMode {
   return contentViewModes[name] ?? "raw";
 }
@@ -151,10 +141,10 @@ const detailRecord = computed<AiCallRecordDetail>(() => {
     templateName: String(props.record?.templateName ?? ""),
     prompt: normalizeContent(props.record?.prompt),
     response: normalizeContent(props.record?.response),
-    costTimeMs: Number(props.record?.costTimeMs ?? 0),
-    promptTokens: Number(props.record?.promptTokens ?? 0),
-    responseTokens: Number(props.record?.responseTokens ?? 0),
-    totalTokens: Number(props.record?.totalTokens ?? 0),
+    costTimeMs: props.record?.costTimeMs,
+    promptTokens: props.record?.promptTokens,
+    responseTokens: props.record?.responseTokens,
+    totalTokens: props.record?.totalTokens,
     finishReason: normalizeContent(props.record?.finishReason),
     status: String(props.record?.status ?? ""),
     errorMessage: normalizeContent(props.record?.errorMessage),
@@ -199,7 +189,11 @@ const headerTitle = computed(
 
 const summaryItems = computed<DetailSummaryItem[]>(() => {
   const item = detailRecord.value;
-  const total = item.totalTokens || item.promptTokens + item.responseTokens;
+  const total =
+    item.totalTokens ??
+    (item.promptTokens != null && item.responseTokens != null
+      ? item.promptTokens + item.responseTokens
+      : "未记录");
 
   return [
     {
@@ -207,10 +201,13 @@ const summaryItems = computed<DetailSummaryItem[]>(() => {
       value: item.status || "UNKNOWN",
       tagType: getStatusType(item.status)
     },
-    { label: "调用耗时", value: `${item.costTimeMs || 0} ms` },
+    {
+      label: "调用耗时",
+      value: item.costTimeMs == null ? "未记录" : `${item.costTimeMs} ms`
+    },
     { label: "总 Tokens", value: total },
-    { label: "Prompt Tokens", value: item.promptTokens },
-    { label: "Response Tokens", value: item.responseTokens }
+    { label: "Prompt Tokens", value: item.promptTokens ?? "未记录" },
+    { label: "Response Tokens", value: item.responseTokens ?? "未记录" }
   ];
 });
 

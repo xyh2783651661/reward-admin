@@ -7,6 +7,8 @@ import { ReImageViewer } from "@/components/ReImageViewer";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import {
   getMemoryGallery,
+  getPendingMedia,
+  type LoveMedia,
   uploadMedia,
   deleteMedia,
   getMediaViewUrl,
@@ -24,12 +26,14 @@ defineOptions({
 
 const loading = ref(true);
 const uploadLoading = ref(false);
-const dataList = ref<any[]>([]);
+const dataList = ref<LoveMedia[]>([]);
+const scope = ref<"gallery" | "pending">("gallery");
+let requestId = 0;
 const fileInputRef = ref<HTMLInputElement>();
 
 const pagination = reactive<PaginationProps>({
   total: 0,
-  pageSize: 10,
+  pageSize: 30,
   currentPage: 1,
   background: true
 });
@@ -38,21 +42,27 @@ const current = ref(1);
 const size = ref(30);
 
 async function onSearch() {
+  const id = ++requestId;
   loading.value = true;
   try {
-    const { data } = await getMemoryGallery({
+    const query =
+      scope.value === "pending" ? getPendingMedia : getMemoryGallery;
+    const { data } = await query({
       current: current.value,
       size: size.value
     });
+    if (id !== requestId) return;
     dataList.value = data?.records ?? [];
     pagination.total = data?.total ?? 0;
     pagination.pageSize = data?.size ?? size.value;
     pagination.currentPage = data?.current ?? current.value;
   } catch {
+    if (id !== requestId) return;
     dataList.value = [];
     pagination.total = 0;
+    message("媒体列表加载失败", { type: "error" });
   } finally {
-    loading.value = false;
+    if (id === requestId) loading.value = false;
   }
 }
 
@@ -79,11 +89,12 @@ async function handleFileChange(event: Event) {
   uploadLoading.value = true;
   try {
     const result = await uploadMedia(Array.from(files));
-    if (result.code === 200) {
-      message("上传成功", { type: "success" });
-      onSearch();
+    if (result.code === 200 && result.data?.media?.length) {
+      message("上传成功，可在编辑记录时选择待关联文件", { type: "success" });
+      scope.value = "pending";
+      handleCurrentChange(1);
     } else {
-      message(result.msg || "上传失败", { type: "error" });
+      message("未收到上传文件，请重试", { type: "error" });
     }
   } catch {
     message("上传失败", { type: "error" });
@@ -93,7 +104,7 @@ async function handleFileChange(event: Event) {
   }
 }
 
-async function handleDelete(item: any) {
+async function handleDelete(item: LoveMedia) {
   try {
     await ElMessageBox.confirm("是否确认删除该媒体文件？", "提示", {
       confirmButtonText: "确定",
@@ -119,6 +130,10 @@ onMounted(() => {
   <div class="main">
     <PureTableBar title="媒体文件" :columns="[]" @refresh="onSearch">
       <template #buttons>
+        <el-radio-group v-model="scope" @change="handleCurrentChange(1)">
+          <el-radio-button value="gallery">回忆相册</el-radio-button>
+          <el-radio-button value="pending">待关联</el-radio-button>
+        </el-radio-group>
         <el-button
           type="primary"
           :loading="uploadLoading"
@@ -143,7 +158,9 @@ onMounted(() => {
         <div v-loading="loading" class="media-gallery">
           <el-empty
             v-if="!loading && dataList.length === 0"
-            description="暂无媒体文件"
+            :description="
+              scope === 'pending' ? '暂无待关联文件' : '暂无回忆附件'
+            "
             :image-size="90"
           />
           <div v-else class="media-grid">
@@ -160,10 +177,14 @@ onMounted(() => {
                   {{ item.fileName || `媒体 #${item.id}` }}
                 </span>
                 <span class="media-card__date">
-                  {{ item.recordDate || "" }}
+                  {{ item.recordDate || item.createdAt || "" }}
                 </span>
               </div>
-              <div class="media-card__actions" @click.stop>
+              <div
+                v-if="scope === 'gallery'"
+                class="media-card__actions"
+                @click.stop
+              >
                 <el-button
                   link
                   type="danger"

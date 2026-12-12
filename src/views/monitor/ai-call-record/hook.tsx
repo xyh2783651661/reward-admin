@@ -17,25 +17,16 @@ import Detail from "./detail.vue";
 import type {
   AiCallRecordDetail,
   AiCallRecordPageItem,
-  AiCallRecordPageReq,
-  AiCallRecordStatus
+  AiCallRecordPageReq
 } from "./types";
+import { getStatusType } from "./status";
 
 function formatTime(value?: string | null) {
   return value ? dayjs(value).format("YYYY-MM-DD HH:mm:ss") : "-";
 }
 
-function getStatusType(status?: AiCallRecordStatus) {
-  const normalized = `${status ?? ""}`.toUpperCase();
-
-  if (normalized === "SUCCESS") return "success";
-  if (["FAILED", "ERROR"].includes(normalized)) return "danger";
-  if (["RUNNING", "PROCESSING"].includes(normalized)) return "warning";
-  if (["PENDING", "WAITING", "INIT"].includes(normalized)) return "info";
-  return "primary";
-}
-
-function getCostType(value?: number) {
+function getCostType(value?: number | null) {
+  if (value == null) return "info";
   if ((value ?? 0) <= 1000) return "success";
   if ((value ?? 0) <= 3000) return "warning";
   return "danger";
@@ -89,6 +80,7 @@ function buildRequest(form: Record<string, any>): AiCallRecordPageReq {
     "model",
     "templateName",
     "status",
+    "finishReason",
     "operator",
     "traceId",
     "actualModel"
@@ -115,6 +107,8 @@ export function useAiCallRecord(_tableRef?: Ref) {
   const queryText = (key: string) =>
     typeof route.query[key] === "string" ? (route.query[key] as string) : "";
 
+  const start = queryText("startDate");
+  const end = queryText("endDate");
   const form = reactive({
     id: queryText("id"),
     bizType: queryText("bizType"),
@@ -122,10 +116,11 @@ export function useAiCallRecord(_tableRef?: Ref) {
     model: queryText("model"),
     templateName: "",
     status: queryText("status"),
+    finishReason: queryText("finishReason"),
     operator: "",
     traceId: queryText("traceId"),
     actualModel: "",
-    requestTime: [] as string[],
+    requestTime: start && end ? [start + " 00:00:00", end + " 23:59:59"] : [],
     current: 1,
     size: 10
   });
@@ -203,7 +198,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
           type={getCostType(row.costTimeMs)}
           effect="plain"
         >
-          {(row.costTimeMs ?? 0) + " ms"}
+          {row.costTimeMs == null ? "未记录" : row.costTimeMs + " ms"}
         </el-tag>
       )
     },
@@ -367,6 +362,12 @@ export function useAiCallRecord(_tableRef?: Ref) {
   function resetForm(formEl) {
     if (!formEl) return;
     formEl.resetFields();
+    // 搜索栏收起时未挂载的字段不会参与 resetFields，需一并清空下钻条件。
+    for (const field of searchFields.value) {
+      Object.assign(form, {
+        [field.prop]: field.prop === "requestTime" ? [] : ""
+      });
+    }
     form.current = 1;
     form.size = 10;
     onSearch();
@@ -381,7 +382,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
     }
   }
 
-  // 搜索区字段配置：10 项筛选项（含 datetimerange）
+  // 搜索区字段配置
   const searchFields = computed<SearchField[]>(() => [
     {
       prop: "id",
@@ -395,6 +396,27 @@ export function useAiCallRecord(_tableRef?: Ref) {
       label: "业务类型",
       type: "input",
       placeholder: "请输入业务类型"
+    },
+    {
+      prop: "status",
+      label: "状态",
+      type: "select",
+      options: statusOptions.value,
+      filterable: true,
+      allowCreate: true,
+      width: "sm"
+    },
+    {
+      prop: "finishReason",
+      label: "结束原因",
+      type: "select",
+      filterable: true,
+      allowCreate: true,
+      options: [
+        { value: "length", label: "输出截断 (length)" },
+        { value: "stop", label: "正常结束 (stop)" },
+        { value: "completed", label: "已完成 (completed)" }
+      ]
     },
     {
       prop: "bizId",
@@ -414,15 +436,6 @@ export function useAiCallRecord(_tableRef?: Ref) {
       type: "input",
       placeholder: "请输入模板名称",
       width: "lg"
-    },
-    {
-      prop: "status",
-      label: "状态",
-      type: "select",
-      options: statusOptions.value,
-      filterable: true,
-      allowCreate: true,
-      width: "sm"
     },
     {
       prop: "operator",

@@ -72,11 +72,27 @@ export const deleteAnniversary = (id: string | number) => {
 
 // ==================== 媒体文件 ====================
 
+export interface LoveMedia {
+  id: string;
+  fileName?: string;
+  mediaType?: string;
+  createdAt?: string;
+  recordDate?: string;
+}
+
+export function getPendingMedia(params: { current: number; size: number }) {
+  return http.request<ApiPageResult<LoveMedia>>(
+    "get",
+    "/api/admin/love/media/pending",
+    { params }
+  );
+}
+
 /** 上传媒体文件 */
 export const uploadMedia = (files: File[]) => {
   const formData = new FormData();
   files.forEach(file => formData.append("files", file));
-  return http.request<ApiResult<Record<string, any>[]>>(
+  return http.request<ApiResult<{ media: LoveMedia[] }>>(
     "post",
     "/api/media/uploads",
     {
@@ -149,9 +165,13 @@ export const getLoveCalendarStats = (year: number, month: number) => {
 
 /** 回忆画廊分页 */
 export const getMemoryGallery = (params?: object) => {
-  return http.request<ApiPageResult>("get", "/api/statistics/memory-gallery", {
-    params
-  });
+  return http.request<ApiPageResult<LoveMedia>>(
+    "get",
+    "/api/statistics/memory-gallery",
+    {
+      params
+    }
+  );
 };
 
 /** 导出回忆 PDF */

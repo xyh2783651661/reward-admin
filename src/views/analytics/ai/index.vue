@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
+import { getStatusType } from "@/views/monitor/ai-call-record/status";
 import {
   getAnalyticsAiOverview,
   type AnalyticsAiOverview
@@ -56,7 +57,11 @@ const { data, meta, loading, error, load } =
   });
 
 function goCallRecords(query: Record<string, string>) {
-  router.push({ path: "/monitor/ai-call-records", query });
+  const { startDate, endDate } = meta.value ?? {};
+  router.push({
+    path: "/monitor/ai-call-records",
+    query: { ...query, startDate, endDate }
+  });
 }
 
 // ==================== 发现 ====================
@@ -102,8 +107,11 @@ const currencySymbol = computed(() =>
   data.value?.currency === "USD" ? "$" : "¥"
 );
 
-function money(value: number | null | undefined) {
-  return `${currencySymbol.value}${formatParts(value ?? 0, "money").main}`;
+function money(
+  value: number | null | undefined,
+  currency = data.value?.currency
+) {
+  return `${currency === "USD" ? "$" : "¥"}${formatParts(value ?? 0, "money").main}`;
 }
 
 /** 出现多币种时，「总成本」只含主币种，需要额外说明 */
@@ -522,8 +530,8 @@ const lead = computed(() => {
           :value="data.fallbackRate"
           :tone="data.fallbackRate > 20 ? 'warning' : 'neutral'"
           :spark="lead.fallbackSpark"
-          :caption="`${formatNumber(data.fallbackTriggered)} 次触发，最终成功率 ${formatPercent(data.fallbackSuccessRate)}`"
-          hint="触发过回退的调用占总调用的比例；最终成功率为回退后成功的比例"
+          :caption="`${formatNumber(data.fallbackTriggered)} 次触发，回退尝试成功率 ${formatPercent(data.fallbackSuccessRate)}`"
+          hint="每次供应商尝试单独计数。回退尝试成功率按成功的回退次数除以全部回退次数计算"
         />
       </LeadStrip>
 
@@ -804,7 +812,11 @@ const lead = computed(() => {
           >
             <DataTable :data="data.fallbackChains">
               <el-table-column prop="id" label="ID" width="80" />
-              <el-table-column prop="model" label="最终模型" min-width="140" />
+              <el-table-column
+                prop="model"
+                label="本次供应商"
+                min-width="140"
+              />
               <el-table-column
                 prop="fallbackTried"
                 label="尝试链路"
@@ -817,12 +829,9 @@ const lead = computed(() => {
                 width="100"
                 align="right"
               />
-              <el-table-column label="最终状态" width="100">
+              <el-table-column label="本次状态" width="100">
                 <template #default="{ row }">
-                  <el-tag
-                    :type="row.status === 'SUCCESS' ? 'success' : 'danger'"
-                    size="small"
-                  >
+                  <el-tag :type="getStatusType(row.status)" size="small">
                     {{ row.status }}
                   </el-tag>
                 </template>
@@ -928,6 +937,37 @@ const lead = computed(() => {
           </template>
         </el-alert>
 
+        <el-alert
+          v-if="data.failedTokens != null"
+          class="cost-alert"
+          type="info"
+          :closable="false"
+          title="失败调用与估算范围"
+        >
+          <p>
+            失败调用已记录 {{ formatNumber(data.failedTokens) }} Token。
+            <span
+              v-for="(amount, unit) in data.failedCostByCurrency"
+              :key="unit"
+            >
+              {{ unit }} 估算
+              {{ money(amount, String(unit)) }}，已计入该币种总额。
+            </span>
+          </p>
+          <p>
+            {{ formatNumber(data.incompleteUsageCalls) }} 次调用用量记录不完整。
+            {{ formatNumber(data.unpricedTokens) }} Token 缺少单价，未计入成本。
+          </p>
+          <el-button
+            v-if="data.lengthLimitedCalls"
+            type="primary"
+            link
+            @click="goCallRecords({ finishReason: 'length' })"
+          >
+            查看本期 {{ formatNumber(data.lengthLimitedCalls) }} 次输出截断记录
+          </el-button>
+        </el-alert>
+
         <div class="cost-toolbar">
           <span class="cost-toolbar__note">
             资产口径：调用量按天汇总；成本按「实际服务模型」计价（actual_model →
@@ -994,7 +1034,7 @@ const lead = computed(() => {
             align="right"
           >
             <template #default="{ row }">
-              {{ money(row.cost) }}
+              {{ row.priced ? money(row.cost, row.currency) : "—" }}
             </template>
           </el-table-column>
           <el-table-column

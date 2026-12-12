@@ -1,5 +1,7 @@
 type AiCallRecordStatus =
   | "SUCCESS"
+  | "FAIL"
+  | "PROCESSING"
   | "FAILED"
   | "ERROR"
   | "RUNNING"
@@ -15,6 +17,7 @@ interface AiCallRecordPageReq {
   model?: string;
   templateName?: string;
   status?: AiCallRecordStatus | "";
+  finishReason?: string;
   operator?: string;
   traceId?: string;
   /** 按「供应商实际返回的模型」筛选（模糊匹配） */
@@ -35,9 +38,9 @@ interface AiCallRecordPageItem {
   operator: string;
   traceId: string;
   errorMessage: string;
-  costTimeMs: number;
-  promptTokens: number;
-  responseTokens: number;
+  costTimeMs?: number | null;
+  promptTokens?: number | null;
+  responseTokens?: number | null;
   /** 总 Token 数（后端新字段） */
   totalTokens?: number;
   /** 结束原因，如 stop / length / content_filter（后端新字段） */
@@ -75,9 +78,9 @@ interface AiCallRecordDetail {
   templateName: string;
   prompt: string;
   response: string;
-  costTimeMs: number;
-  promptTokens: number;
-  responseTokens: number;
+  costTimeMs?: number | null;
+  promptTokens?: number | null;
+  responseTokens?: number | null;
   /** 总 Token 数（后端新字段） */
   totalTokens?: number;
   /** 结束原因，如 stop / length / content_filter（后端新字段） */

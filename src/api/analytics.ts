@@ -100,6 +100,7 @@ type ModelCostStats = {
   promptTokens: number;
   responseTokens: number;
   cost: number;
+  currency?: string;
   /** false 表示该模型没配单价，cost=0 不代表不花钱 */
   priced: boolean;
 };
@@ -120,6 +121,11 @@ type AnalyticsAiOverview = {
   failRate: number;
   avgCostMs: number;
   totalTokens: number;
+  failedTokens?: number;
+  incompleteUsageCalls?: number;
+  lengthLimitedCalls?: number;
+  unpricedTokens?: number;
+  failedCostByCurrency?: Record<string, number>;
   fallbackTriggered: number;
   fallbackRate: number;
   fallbackSuccessRate: number;

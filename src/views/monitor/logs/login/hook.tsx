@@ -28,6 +28,7 @@ export function useMailLog() {
     messageId: "",
     priority: "" as number | "",
     provider: "",
+    createdTimeRange: [] as string[],
     requestTime: [] as string[],
     current: 1,
     size: 10
@@ -120,11 +121,20 @@ export function useMailLog() {
       )
     },
     {
+      label: "创建时间",
+      prop: "createdTime",
+      minWidth: 170,
+      cellRenderer: ({ row }) =>
+        row.createdTime
+          ? dayjs(row.createdTime).format("YYYY-MM-DD HH:mm:ss")
+          : "-"
+    },
+    {
       label: "发送时间",
       prop: "lastSendTime",
-      minWidth: 300,
+      minWidth: 170,
       cellRenderer: ({ row }) =>
-        row.status == 1
+        row.status == 1 && row.lastSendTime
           ? dayjs(row.lastSendTime).format("YYYY-MM-DD HH:mm:ss")
           : ""
     },
@@ -315,6 +325,13 @@ export function useMailLog() {
       placeholder: "请选择",
       options: options.providerOptions,
       optionsLoading: optionsLoading.value
+    },
+    {
+      prop: "createdTimeRange",
+      label: "创建时间",
+      type: "datetimerange",
+      valueFormat: "YYYY-MM-DD HH:mm:ss",
+      shortcuts: true
     },
     {
       prop: "requestTime",

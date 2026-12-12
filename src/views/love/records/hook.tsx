@@ -136,12 +136,16 @@ export function useLoveRecords(_tableRef?: Ref) {
           recordDate: row?.recordDate ?? "",
           text: row?.text ?? "",
           mood: row?.mood ?? "",
-          location: row?.location ?? {
-            name: "",
-            latitude: 0,
-            longitude: 0
-          },
-          media: row?.media ?? []
+          location: row?.location
+            ? { ...row.location }
+            : {
+                name: "",
+                latitude: 0,
+                longitude: 0
+              },
+          mediaIds: (row?.media ?? []).map((item: { id: string }) =>
+            String(item.id)
+          )
         }
       },
       width: RA_DIALOG_WIDTH.lg,
@@ -150,27 +154,35 @@ export function useLoveRecords(_tableRef?: Ref) {
       fullscreenIcon: true,
       closeOnClickModal: false,
       contentRenderer: () => h(editForm, { ref: formRef, formInline: null }),
-      beforeSure: (done, { options }) => {
-        const FormRef = formRef.value.getRef();
-        const curData = options.props.formInline as FormItemProps;
-        FormRef.validate((valid: boolean) => {
-          if (valid) {
-            const api =
-              title === "新增"
-                ? addLoveRecord
-                : () => updateLoveRecord(curData.id, curData);
-            api(curData)
-              .then(r => {
-                message(r.msg, {
-                  type: r.code === 200 ? "success" : "error"
-                });
-              })
-              .finally(() => {
-                done();
-                onSearch();
-              });
+      sureBtnLoading: true,
+      beforeSure: async (done, { options, closeLoading }) => {
+        try {
+          if (formRef.value.uploadLoading) {
+            message("请等待文件上传完成", { type: "warning" });
+            return;
           }
-        });
+          const valid = await formRef.value
+            .getRef()
+            .validate()
+            .catch(() => false);
+          if (!valid) return;
+          const data = options.props.formInline as FormItemProps;
+          const result =
+            title === "新增"
+              ? await addLoveRecord(data)
+              : await updateLoveRecord(data.id, data);
+          if (result.code !== 200) {
+            message(result.msg || "保存失败", { type: "error" });
+            return;
+          }
+          message(result.msg || "保存成功", { type: "success" });
+          done();
+          onSearch();
+        } catch {
+          message("保存失败，请检查记录后重试", { type: "error" });
+        } finally {
+          closeLoading();
+        }
       }
     });
   }
