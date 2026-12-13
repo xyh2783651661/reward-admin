@@ -23,7 +23,7 @@ interface PageResult<T = any> extends ApiResult {
 
 export interface CrudTableConfig<TForm extends Record<string, any>> {
   searchApi: (params: any) => Promise<PageResult>;
-  deleteApi: (id: number | string) => Promise<ApiResult>;
+  deleteApi: (id: number | string, row?: any) => Promise<ApiResult>;
   defaultForm: TForm;
   deleteMessage?: (row: any) => string;
   onDeleteSuccess?: (row: any) => void;
@@ -82,7 +82,7 @@ export function useCrudTable<TForm extends Record<string, any>>(
 
   function handleDelete(row: any) {
     config
-      .deleteApi(row.id)
+      .deleteApi(row.id, row)
       .then(r => {
         if (r.code === 200) {
           const msg = config.deleteMessage

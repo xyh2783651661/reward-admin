@@ -1,4 +1,6 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
+import { ElTag } from "element-plus";
+import { hasPerms } from "@/utils/auth";
 import dayjs from "dayjs";
 import editForm from "../form.vue";
 import { message } from "@/utils/message";
@@ -36,7 +38,7 @@ export function useRewardConfig() {
     handleSelectionChange
   } = useCrudTable({
     searchApi: getRewardConfigList,
-    deleteApi: deleteRewardConfig,
+    deleteApi: (id, row) => deleteRewardConfig(id, row?.rewardKey),
     defaultForm: {
       description: "",
       rewardType: "",
@@ -45,7 +47,7 @@ export function useRewardConfig() {
       condition: "",
       status: ""
     },
-    deleteMessage: row => `已删除配置「${row.rewardKey}」`
+    deleteMessage: row => `已将「${row.rewardKey}」从草稿移除（尚未生效）`
   });
 
   const { exportLoading, exportExcel } = useTableExport(
@@ -83,39 +85,64 @@ export function useRewardConfig() {
   const columns: TableColumnList = [
     { label: "ID", prop: "id", width: 80, hide: true },
     { label: "KEY", prop: "rewardKey", minWidth: 240, sortable: true },
+    {
+      label: "发布状态",
+      prop: "pending",
+      width: 110,
+      cellRenderer: ({ row }) => (
+        <ElTag size="small" type={row.pending ? "warning" : "info"}>
+          {row.pending ? "待发布" : "已生效"}
+        </ElTag>
+      )
+    },
     { label: "类型", prop: "rewardType", minWidth: 100, sortable: true },
     {
       label: "状态",
       prop: "status",
       minWidth: 100,
-      cellRenderer: scope => (
-        <ReStatusSwitch
-          modelValue={scope.row.status}
-          onUpdate:modelValue={(val: any) => (scope.row.status = val)}
-          row={scope.row}
-          index={scope.index}
-          size={scope.props.size === "small" ? "small" : "default"}
-          activeText="已启用"
-          inactiveText="已停用"
-          confirmTitle={`确认要<strong>${
-            scope.row.status === 1 ? "停用" : "启用"
-          }</strong><strong style='color:var(--el-color-primary)'>${
-            scope.row.rewardKey
-          }</strong>吗?`}
-          onChange={async ({ row, value, next }) => {
-            try {
-              const r = await updateRewardConfig({ id: row.id, status: value });
-              if (r.code !== 200) throw new Error(r.msg || "状态更新失败");
-              message(`已${value === 1 ? "启用" : "停用"}${row.rewardKey}`, {
-                type: "success"
-              });
-              next(true);
-            } catch (error) {
-              next(false, error);
-            }
-          }}
-        />
-      )
+      cellRenderer: scope =>
+        hasPerms("config:reward:publish") ? (
+          <ReStatusSwitch
+            modelValue={scope.row.status}
+            onUpdate:modelValue={(val: any) => (scope.row.status = val)}
+            row={scope.row}
+            index={scope.index}
+            size={scope.props.size === "small" ? "small" : "default"}
+            activeText="已启用"
+            inactiveText="已停用"
+            confirmTitle={`确认要<strong>${
+              scope.row.status === 1 ? "停用" : "启用"
+            }</strong><strong style='color:var(--el-color-primary)'>${
+              scope.row.rewardKey
+            }</strong>吗?`}
+            onChange={async ({ row, value, next }) => {
+              try {
+                const r = await updateRewardConfig({
+                  id: row.id,
+                  rewardKey: row.rewardKey,
+                  status: value
+                });
+                if (r.code !== 200) throw new Error(r.msg || "状态更新失败");
+                message(
+                  `已${value === 1 ? "启用" : "停用"}${row.rewardKey}（草稿，需试算后发布生效）`,
+                  {
+                    type: "success"
+                  }
+                );
+                next(true);
+              } catch (error) {
+                next(false, error);
+              }
+            }}
+          />
+        ) : (
+          <ElTag
+            size="small"
+            type={scope.row.status === 1 ? "success" : "info"}
+          >
+            {scope.row.status === 1 ? "启用" : "停用"}
+          </ElTag>
+        )
     },
     {
       label: "数值",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRewardConfig } from "./utils/hook";
 import { ref } from "vue";
+import RuleVersionPanel from "./components/RuleVersionPanel.vue";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
@@ -15,6 +16,7 @@ defineOptions({
 });
 
 const tableRef = ref();
+const versionPanel = ref<InstanceType<typeof RuleVersionPanel>>();
 
 const {
   form,
@@ -42,6 +44,10 @@ function handleSearch() {
 
 <template>
   <div class="main">
+    <el-alert class="mb-4" type="info" :closable="false" show-icon>
+      列表展示当前草稿。新增、修改、删除和启停不会立即生效。请到「版本与试算」查看半年奖励变化，再正式发布。
+    </el-alert>
+    <RuleVersionPanel ref="versionPanel" @closed="onSearch" />
     <ReSearchBar
       v-model="form"
       :fields="searchFields"
@@ -58,12 +64,19 @@ function handleSearch() {
     >
       <template #buttons>
         <el-button
-          v-perms="'config:reward:add'"
+          v-perms="'config:reward:publish'"
           type="primary"
           :icon="useRenderIcon(AddFill)"
           @click="openDialog()"
         >
           新增配置
+        </el-button>
+        <el-button
+          v-perms="'config:reward:version'"
+          type="warning"
+          @click="versionPanel?.open()"
+        >
+          版本与试算
         </el-button>
         <el-button
           v-perms="'config:reward:export'"
@@ -98,7 +111,7 @@ function handleSearch() {
         >
           <template #operation="{ row }">
             <el-button
-              v-perms="'config:reward:edit'"
+              v-perms="'config:reward:publish'"
               class="reset-margin"
               link
               type="primary"
@@ -114,7 +127,7 @@ function handleSearch() {
             >
               <template #reference>
                 <el-button
-                  v-perms="'config:reward:delete'"
+                  v-perms="'config:reward:publish'"
                   class="reset-margin"
                   link
                   type="danger"

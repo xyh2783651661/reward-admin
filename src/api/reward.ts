@@ -158,9 +158,184 @@ export const updateRewardConfig = (data?: object) => {
   });
 };
 
-export const deleteRewardConfig = (id: string | number) => {
-  return http.request<ApiResult>("delete", `/api/reward-configs/${id}`);
+export const deleteRewardConfig = (
+  id: number | string | null,
+  rewardKey?: string
+) => {
+  if (id != null && id !== "") {
+    return http.request<ApiResult>("delete", `/api/reward-configs/${id}`);
+  }
+  if (!rewardKey) return Promise.reject(new Error("缺少奖励规则标识"));
+  return http.request<ApiResult>(
+    "delete",
+    `/api/reward-configs/by-key/${encodeURIComponent(rewardKey)}`
+  );
 };
+
+export interface RewardRuleParam {
+  name: string;
+  label: string;
+  type: "int" | "double";
+  min: number;
+  max: number;
+  hint: string;
+  value: number | string | null;
+}
+
+export interface RewardRuleItem {
+  rewardKey: string;
+  rewardType: string;
+  rewardValue: number;
+  description: string;
+  condition: string | null;
+  status: number;
+  params: RewardRuleParam[];
+}
+
+export interface RewardRuleDiff {
+  rewardKey: string;
+  kind: string;
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface RewardRuleVersion {
+  versionNo: number | null;
+  baseVersionNo: number | null;
+  ruleCount: number;
+  enabledCount: number;
+  changeSummary: string;
+  note: string | null;
+  publishedBy: number | null;
+  publishedTime: string | null;
+  rulesDigest: string;
+  active: boolean;
+  rules: RewardRuleItem[];
+  diff: RewardRuleDiff[];
+}
+
+export interface RewardRuleDraft extends RewardRuleVersion {
+  revision: number;
+  hasChanges: boolean;
+  updatedTime: string | null;
+  pendingDiff: RewardRuleDiff[];
+  effectiveRules: RewardRuleItem[];
+  effectiveVersionNo: number | null;
+}
+
+export interface RewardRuleChangeItem {
+  rewardKey: string;
+  removed?: boolean;
+  rewardType?: string;
+  rewardValue?: number;
+  description?: string;
+  condition?: string;
+  status?: number;
+}
+
+export interface RewardRuleSimulationRequest {
+  baseVersionNo: number | null;
+  candidateDigest?: string;
+  changes: RewardRuleChangeItem[];
+  endDate?: string;
+  stages?: string[];
+}
+
+export interface RewardSimulationMonth {
+  month: string;
+  examCount: number;
+  totalCurrent: number;
+  totalCandidate: number;
+  delta: number;
+}
+
+export interface RewardSimulationRule {
+  rewardKey: string;
+  rewardType: string;
+  description: string;
+  hitCountCurrent: number;
+  hitCountCandidate: number;
+  amountCurrent: number;
+  amountCandidate: number;
+  delta: number;
+}
+
+export interface RewardSimulationResult {
+  baseVersionNo: number | null;
+  candidateDigest: string;
+  simulationToken: string | null;
+  draftRevision: number;
+  expiresAt: string | null;
+  candidateSummary: string;
+  identicalRules: boolean;
+  from: string;
+  to: string;
+  examCount: number;
+  userCount: number;
+  totalCurrent: number;
+  totalCandidate: number;
+  delta: number;
+  avgCurrent: number;
+  avgCandidate: number;
+  medianCurrent: number;
+  medianCandidate: number;
+  p90Current: number;
+  p90Candidate: number;
+  zeroCountCurrent: number;
+  zeroCountCandidate: number;
+  increased: number;
+  unchanged: number;
+  decreased: number;
+  historicalActual: number;
+  historicalActualCount: number;
+  monthly: RewardSimulationMonth[];
+  rules: RewardSimulationRule[];
+  notes: string[];
+  generatedAt: string;
+}
+
+const ruleApi = "/api/reward-configs";
+export const getRewardRuleVersions = () =>
+  http.request<ApiListResult<RewardRuleVersion>>("get", `${ruleApi}/versions`);
+export const getRewardRuleVersion = (versionNo: number) =>
+  http.request<ApiResult<RewardRuleVersion>>(
+    "get",
+    `${ruleApi}/versions/${versionNo}`
+  );
+export const getRewardRuleParams = () =>
+  http.request<ApiResult<Record<string, RewardRuleParam[]>>>(
+    "get",
+    `${ruleApi}/params`
+  );
+export const getRewardRuleDraft = () =>
+  http.request<ApiResult<RewardRuleDraft>>("get", `${ruleApi}/draft`);
+export const saveRewardRuleDraft = (data: {
+  baseVersionNo: number | null;
+  revision: number;
+  changes: RewardRuleChangeItem[];
+  note?: string;
+}) =>
+  http.request<ApiResult<RewardRuleDraft>>("post", `${ruleApi}/draft`, {
+    data
+  });
+export const discardRewardRuleDraft = () =>
+  http.request<ApiResult<RewardRuleDraft>>("delete", `${ruleApi}/draft`);
+export const simulateRewardRules = (data: RewardRuleSimulationRequest) =>
+  http.request<ApiResult<RewardSimulationResult>>(
+    "post",
+    `${ruleApi}/simulate`,
+    { data }
+  );
+export const publishRewardRules = (data: {
+  baseVersionNo: number | null;
+  candidateDigest: string;
+  simulationToken: string;
+  note?: string;
+}) =>
+  http.request<ApiResult<RewardRuleVersion>>("post", `${ruleApi}/publish`, {
+    data
+  });
 
 export const exportRewardConfigList = (data?: object) => {
   return http.request<Blob>("post", "/api/reward-configs/export-excel", {
