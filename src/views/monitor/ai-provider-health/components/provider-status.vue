@@ -8,9 +8,8 @@ import {
   getReasonLabel,
   type ProviderCardItem
 } from "../hook/useProviderStatus";
-import { useRenderIcon } from "@/components/ReIcon/src/hooks";
-
-import Refresh from "~icons/ep/refresh";
+import HealthOverview from "../../provider-health-shared/HealthOverview.vue";
+import { useBoardAutoRefresh } from "../../provider-health-shared/useBoardAutoRefresh";
 
 defineOptions({
   name: "ProviderStatus"
@@ -23,6 +22,9 @@ const emit = defineEmits<{
 
 const {
   loading,
+  refreshing,
+  lastUpdated,
+  keyword,
   filteredList,
   statsOverview,
   statusFilter,
@@ -40,6 +42,27 @@ const {
   runBatch
 } = useProviderStatus();
 
+const {
+  enabled: autoRefresh,
+  countdown,
+  now,
+  resetCountdown
+} = useBoardAutoRefresh("ai", onSearch);
+
+function manualRefresh() {
+  resetCountdown();
+  onSearch();
+}
+
+function onFilter(value: string) {
+  toggleStatusFilter(value as Parameters<typeof toggleStatusFilter>[0]);
+}
+
+function clearFilters() {
+  keyword.value = "";
+  toggleStatusFilter("all");
+}
+
 function statusClass(item: ProviderCardItem) {
   return `is-${(item.status || "unknown").toLowerCase()}`;
 }
@@ -55,73 +78,20 @@ onMounted(() => {
 
 <template>
   <div class="provider-board">
-    <!-- 可点击统计条 -->
-    <div class="stats-strip" role="group" aria-label="按状态过滤供应商">
-      <button
-        type="button"
-        class="stat-chip"
-        :class="{ 'is-active': statusFilter === 'all' }"
-        @click="toggleStatusFilter('all')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.totalProviders }}</span>
-        <span class="stat-chip__label">全部供应商</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-up"
-        :class="{
-          'is-active': statusFilter === 'UP',
-          'is-zero': statsOverview.upCount === 0
-        }"
-        @click="toggleStatusFilter('UP')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.upCount }}</span>
-        <span class="stat-chip__label">正常</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-abnormal"
-        :class="{
-          'is-active': statusFilter === 'abnormal',
-          'is-zero': statsOverview.warnCount + statsOverview.downCount === 0
-        }"
-        @click="toggleStatusFilter('abnormal')"
-      >
-        <span class="stat-chip__value">
-          {{ statsOverview.warnCount + statsOverview.downCount }}
-        </span>
-        <span class="stat-chip__label">异常 / 停机</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-suspended"
-        :class="{
-          'is-active': statusFilter === 'SUSPENDED',
-          'is-zero': statsOverview.suspendedCount === 0
-        }"
-        @click="toggleStatusFilter('SUSPENDED')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.suspendedCount }}</span>
-        <span class="stat-chip__label">已暂停</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-alert"
-        @click="emit('view-alerts', '')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.openAlertCount }}</span>
-        <span class="stat-chip__label">未解决告警</span>
-      </button>
-      <div class="stats-strip__spacer" />
-      <el-button
-        :icon="useRenderIcon(Refresh)"
-        :loading="loading"
-        circle
-        title="刷新"
-        aria-label="刷新供应商状态"
-        @click="onSearch"
-      />
-    </div>
+    <HealthOverview
+      v-model:keyword="keyword"
+      v-model:auto-refresh="autoRefresh"
+      :stats="statsOverview"
+      :filter="statusFilter"
+      entity-label="供应商"
+      :refreshing="refreshing"
+      :last-updated="lastUpdated"
+      :now="now"
+      :countdown="countdown"
+      @filter="onFilter"
+      @refresh="manualRefresh"
+      @view-alerts="emit('view-alerts', '')"
+    />
 
     <!-- 批量操作条（仅勾选时出现） -->
     <Transition name="batch-slide">
@@ -182,21 +152,21 @@ onMounted(() => {
     <el-empty
       v-else-if="filteredList.length === 0"
       :description="
-        statusFilter === 'all' ? '暂无供应商数据' : '当前过滤条件下无供应商'
+        statusFilter === 'all' && !keyword
+          ? '暂无供应商数据'
+          : '当前过滤条件下无供应商'
       "
     >
-      <el-button
-        v-if="statusFilter !== 'all'"
-        @click="toggleStatusFilter('all')"
-      >
+      <el-button v-if="statusFilter !== 'all' || keyword" @click="clearFilters">
         查看全部
       </el-button>
     </el-empty>
 
-    <div v-else class="card-grid">
+    <TransitionGroup v-else name="card" tag="div" class="card-grid">
       <article
-        v-for="item in filteredList"
+        v-for="(item, index) in filteredList"
         :key="item.provider"
+        :style="{ '--i': Math.min(index, 12) }"
         class="provider-card"
         :class="[
           statusClass(item),
@@ -337,7 +307,7 @@ onMounted(() => {
           </el-button>
         </footer>
       </article>
-    </div>
+    </TransitionGroup>
   </div>
 </template>
 
@@ -359,80 +329,18 @@ onMounted(() => {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .card-enter-active,
+  .card-leave-active,
+  .card-move {
+    transition: none;
+  }
+}
+
 .provider-board {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-/* ===== 统计条 ===== */
-.stats-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.stats-strip__spacer {
-  flex: 1;
-}
-
-.stat-chip {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 8px 14px;
-  cursor: pointer;
-  background: var(--el-fill-color-lighter);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--ra-radius-md);
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-
-  &:hover:not(.is-static) {
-    border-color: var(--el-color-primary);
-  }
-
-  &.is-active {
-    background: var(--el-color-primary-light-9);
-    border-color: var(--el-color-primary);
-  }
-
-  &.is-static {
-    cursor: default;
-  }
-
-  &.is-zero {
-    opacity: 0.55;
-  }
-}
-
-.stat-chip__value {
-  font-size: var(--ra-font-xl);
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-
-  .stat-chip.is-up & {
-    color: var(--el-color-success);
-  }
-
-  .stat-chip.is-abnormal & {
-    color: var(--el-color-danger);
-  }
-
-  .stat-chip.is-suspended & {
-    color: var(--el-text-color-secondary);
-  }
-
-  .stat-chip.is-alert & {
-    color: var(--el-color-warning);
-  }
-}
-
-.stat-chip__label {
-  font-size: var(--ra-font-xs);
-  color: var(--el-text-color-secondary);
 }
 
 /* ===== 批量操作条 ===== */
@@ -646,5 +554,33 @@ onMounted(() => {
 
 .provider-card__actions-spacer {
   flex: 1;
+}
+
+/* ===== 卡片过渡 ===== */
+.card-enter-active {
+  transition:
+    opacity 0.32s ease,
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 28ms);
+}
+
+.card-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.card-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.card-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.card-move {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 </style>

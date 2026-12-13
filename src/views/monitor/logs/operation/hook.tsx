@@ -319,7 +319,11 @@ export function useOperationLog(_tableRef?: Ref) {
     onSearch();
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const payload = { ...toRaw(form) };
@@ -327,14 +331,17 @@ export function useOperationLog(_tableRef?: Ref) {
       if (!payload.status) delete payload.status;
       if (!payload.triggerType) delete payload.triggerType;
       const { data } = await getOperationLogsList(payload);
+      if (searchId !== latestSearchId) return;
       dataList.value = (data.records ?? []) as TaskLogListItem[];
       pagination.total = data.total;
       pagination.pageSize = data.size;
       pagination.currentPage = data.current;
     } catch {
+      if (searchId !== latestSearchId) return;
       dataList.value = [];
+      pagination.total = 0;
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 

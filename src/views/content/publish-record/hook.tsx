@@ -1,5 +1,8 @@
 import { ref, reactive, computed } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { formatDuration } from "@/utils/format";
+import { getErrorMessage } from "@/utils/error";
+import { useRouter } from "vue-router";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { gotoPublishPackage, gotoPublishPlatform } from "../publish-nav";
 import {
   getPublishRecordPage,
@@ -37,17 +40,13 @@ function formatDateTime(v?: string | null) {
     .slice(0, 19);
 }
 
-/** 毫秒转人类可读：超过 1 分钟用分钟，否则用秒 */
-export function formatDuration(ms?: number | null) {
-  if (ms === null || ms === undefined) return "-";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`;
-}
+export { formatDuration };
 
 export function usePublishRecord() {
   // ========== 列表 ==========
   const loading = ref(false);
+  const loadError = ref("");
+  const isFiltered = ref(false);
   const dataList = ref<PublishRecord[]>([]);
   const platforms = ref<PublishPlatform[]>([]);
 
@@ -59,6 +58,27 @@ export function usePublishRecord() {
     packageId: undefined as number | undefined,
     current: 1,
     size: 10
+  });
+
+  // 筛选与分页同步到 URL：刷新还原、链接分享；外部跳入由页面的 route watcher 处理
+  const {
+    hydrate,
+    resetToDefaults,
+    hasActiveFilters,
+    syncToUrl,
+    isSelfNavigation,
+    hasManagedKey
+  } = useListQuerySync(form, {
+    keys: [
+      "dateRange",
+      "platformCode",
+      "status",
+      "errorType",
+      "packageId",
+      "current",
+      "size"
+    ],
+    numberKeys: ["packageId"]
   });
 
   const pagination = reactive<PaginationProps>({
@@ -73,7 +93,6 @@ export function usePublishRecord() {
   const detailLoading = ref(false);
   const detail = ref<PublishRecord | null>(null);
 
-  const route = useRoute();
   const router = useRouter();
 
   /**
@@ -119,17 +138,9 @@ export function usePublishRecord() {
    * 想追问「之前失败过几次」就得带着包与平台跳过来，否则要在这边重新筛选一遍。
    */
   function applyRouteQuery() {
-    const q = route.query;
-    const packageId = Number(q.packageId);
-    // 每次都整体覆盖而不是只叠加：页面被缓存复用时，
+    // 整体覆盖而不是只叠加：页面被缓存复用时，
     // 上一次带进来的包 / 平台过滤不能残留到这一次的跳转里
-    form.packageId =
-      Number.isFinite(packageId) && packageId > 0 ? packageId : undefined;
-    form.platformCode =
-      typeof q.platformCode === "string" ? q.platformCode : "";
-    form.status = typeof q.status === "string" ? q.status : "";
-    form.errorType = typeof q.errorType === "string" ? q.errorType : "";
-    form.current = 1;
+    hydrate();
   }
 
   /**
@@ -153,19 +164,29 @@ export function usePublishRecord() {
     return params;
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
+    syncToUrl();
     try {
       const { data } = await getPublishRecordPage(buildParams());
+      if (searchId !== latestSearchId) return;
+      loadError.value = "";
+      isFiltered.value = hasActiveFilters();
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? form.size;
       pagination.currentPage = data?.current ?? form.current;
-    } catch {
+    } catch (error) {
+      if (searchId !== latestSearchId) return;
+      loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
       dataList.value = [];
       pagination.total = 0;
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
@@ -181,10 +202,13 @@ export function usePublishRecord() {
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
-    // packageId 只来自 URL、没有对应的搜索项，resetFields 清不掉，需手动清除
-    form.packageId = undefined;
-    form.current = 1;
-    form.size = 10;
+    // packageId 只来自 URL、没有对应的搜索项，resetFields 清不掉，统一回到默认值
+    resetToDefaults();
+    refreshAll();
+  }
+
+  function clearFilters() {
+    resetToDefaults();
     refreshAll();
   }
 
@@ -199,17 +223,23 @@ export function usePublishRecord() {
     onSearch();
   }
 
+  // 连续点开不同记录时，只展示最后点开的那条详情
+  let latestDetailId = 0;
+
   async function openDetail(id: number) {
+    const requestId = ++latestDetailId;
     detailVisible.value = true;
     detailLoading.value = true;
     detail.value = null;
     try {
       const { data } = await getPublishRecordDetail(id);
+      if (requestId !== latestDetailId) return;
       detail.value = data ?? null;
     } catch {
+      if (requestId !== latestDetailId) return;
       detail.value = null;
     } finally {
-      detailLoading.value = false;
+      if (requestId === latestDetailId) detailLoading.value = false;
     }
   }
 
@@ -254,43 +284,25 @@ export function usePublishRecord() {
     }
   ]);
 
+  /**
+   * 列按排障顺序排列：何时 → 结果 → 哪个平台 / 内容包 → 为什么失败 → 代价。
+   * 来源与执行机器属于低频排障字段，默认隐藏，可在列设置中打开；完整信息在详情中查看。
+   */
   const columns = computed<TableColumns[]>(() => [
-    { label: "业务日期", prop: "bizDate", minWidth: 110 },
     {
-      label: "内容包",
-      prop: "packageTitle",
-      minWidth: 140,
-      cellRenderer: ({ row }) =>
-        row.packageId ? (
-          <el-link
-            type="primary"
-            underline={false}
-            onClick={() => openPackage(row)}
-          >
-            {row.packageTitle || `包 ${row.packageId}`}
-          </el-link>
-        ) : (
-          <span>-</span>
-        )
-    },
-    {
-      label: "平台",
-      prop: "platformName",
-      minWidth: 120,
+      label: "发布时间",
+      prop: "finishedAt",
+      width: 168,
       cellRenderer: ({ row }) => (
-        <el-link
-          type="primary"
-          underline={false}
-          onClick={() => openPlatform(row.platformCode)}
-        >
-          {row.platformName || row.platformCode}
-        </el-link>
+        <span class="tabular-nums">
+          {formatDateTime(row.finishedAt || row.createdTime)}
+        </span>
       )
     },
     {
       label: "结果",
       prop: "status",
-      minWidth: 110,
+      width: 120,
       cellRenderer: ({ row, props }) => (
         <div class="flex items-center justify-center gap-1">
           <el-tag
@@ -309,9 +321,49 @@ export function usePublishRecord() {
       )
     },
     {
+      label: "平台",
+      prop: "platformName",
+      minWidth: 120,
+      cellRenderer: ({ row }) => (
+        <el-link
+          type="primary"
+          underline={false}
+          onClick={() => openPlatform(row.platformCode)}
+        >
+          {row.platformName || row.platformCode}
+        </el-link>
+      )
+    },
+    {
+      label: "内容包",
+      prop: "packageTitle",
+      minWidth: 160,
+      cellRenderer: ({ row }) => (
+        <div class="flex flex-col leading-tight">
+          {row.packageId ? (
+            <el-link
+              type="primary"
+              underline={false}
+              class="self-start"
+              onClick={() => openPackage(row)}
+            >
+              {row.packageTitle || `包 ${row.packageId}`}
+            </el-link>
+          ) : (
+            <span>-</span>
+          )}
+          {row.bizDate ? (
+            <span class="text-xs tabular-nums text-(--el-text-color-secondary)">
+              {row.bizDate}
+            </span>
+          ) : null}
+        </div>
+      )
+    },
+    {
       label: "失败归类",
       prop: "errorType",
-      minWidth: 120,
+      width: 120,
       cellRenderer: ({ row }) =>
         row.status === "success" ? (
           <span>-</span>
@@ -323,6 +375,7 @@ export function usePublishRecord() {
       label: "原因摘要",
       prop: "message",
       minWidth: 260,
+      showOverflowTooltip: true,
       cellRenderer: ({ row }) => {
         if (row.status === "success") return <span>-</span>;
         const first = (row.message || "").trim().split("\n")[0];
@@ -336,13 +389,17 @@ export function usePublishRecord() {
     {
       label: "耗时",
       prop: "durationMs",
-      minWidth: 90,
-      cellRenderer: ({ row }) => <span>{formatDuration(row.durationMs)}</span>
+      width: 90,
+      align: "right",
+      cellRenderer: ({ row }) => (
+        <span class="tabular-nums">{formatDuration(row.durationMs)}</span>
+      )
     },
     {
       label: "来源",
       prop: "source",
-      minWidth: 110,
+      width: 110,
+      hide: true,
       cellRenderer: ({ row, props }) => (
         <el-tag
           size={props.size}
@@ -357,19 +414,12 @@ export function usePublishRecord() {
       label: "执行机器",
       prop: "clientHost",
       minWidth: 130,
+      hide: true,
       cellRenderer: ({ row }) => (
         <span class="text-xs">
           {row.clientHost || "-"}
           {row.clientVersion ? ` / v${row.clientVersion}` : ""}
         </span>
-      )
-    },
-    {
-      label: "发布时间",
-      prop: "finishedAt",
-      minWidth: 165,
-      cellRenderer: ({ row }) => (
-        <span>{formatDateTime(row.finishedAt || row.createdTime)}</span>
       )
     },
     {
@@ -397,6 +447,9 @@ export function usePublishRecord() {
 
   return {
     loading,
+    loadError,
+    isFiltered,
+    clearFilters,
     dataList,
     columns,
     searchFields,
@@ -411,6 +464,9 @@ export function usePublishRecord() {
     openPlatform,
     loadPlatforms,
     applyRouteQuery,
+    isSelfNavigation,
+    hasManagedKey,
+    syncToUrl,
     onSearch,
     refreshAll,
     handleSearch,

@@ -19,7 +19,7 @@ defineEmits<{ refresh: [] }>();
 const weekNames = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const today = computed(() => {
   const now = dayjs();
-  return `${now.format("M月D日")} ${weekNames[now.day()]}`;
+  return `${now.format("YYYY年M月D日")} ${weekNames[now.day()]}`;
 });
 const statusIcon = computed(() => {
   if (props.status === "down") return "ri:close-circle-fill";
@@ -29,129 +29,123 @@ const statusIcon = computed(() => {
 </script>
 
 <template>
-  <header class="hero">
-    <div class="hero__main">
-      <p class="hero__greeting">
-        {{ greeting }}，{{ displayName }}
-        <span class="hero__date">{{ today }}</span>
+  <header class="wb-header">
+    <div class="wb-header__main">
+      <p class="wb-header__eyebrow">
+        {{ greeting }}，{{ displayName }} · {{ today }}
       </p>
-      <h1 class="hero__title">{{ headline.title || "运营工作台" }}</h1>
-      <p class="hero__desc">
-        {{ headline.description || "优先处理风险与待办，再查看业务表现。" }}
+      <h1 class="wb-header__title">{{ headline.title || "运营工作台" }}</h1>
+      <p v-if="headline.description" class="wb-header__desc">
+        {{ headline.description }}
       </p>
-      <ul v-if="focusItems.length" class="hero__focus" aria-label="重点信息">
+    </div>
+
+    <div class="wb-header__aside">
+      <ul
+        v-if="focusItems.length"
+        class="wb-header__meta"
+        aria-label="运行环境信息"
+      >
         <li v-for="item in focusItems" :key="item.label" :class="item.type">
           <span>{{ item.label }}</span>
           <strong>{{ item.value }}</strong>
         </li>
       </ul>
-    </div>
-
-    <div class="hero__aside">
-      <div class="hero__status" :class="`is-${status}`">
-        <IconifyIconOnline :icon="statusIcon" />
-        <div>
-          <strong>{{ statusText }}</strong>
-          <span>更新于 {{ updatedAt }}</span>
-        </div>
+      <div class="wb-header__actions">
+        <span
+          class="wb-header__status"
+          :class="`is-${status}`"
+          role="status"
+          aria-live="polite"
+        >
+          <IconifyIconOnline :icon="statusIcon" />
+          {{ statusText }}
+        </span>
+        <span class="wb-header__time">更新于 {{ updatedAt }}</span>
+        <el-button
+          size="small"
+          :loading="refreshing"
+          aria-label="刷新工作台数据"
+          @click="$emit('refresh')"
+        >
+          <IconifyIconOnline
+            v-if="!refreshing"
+            icon="ri:refresh-line"
+            class="mr-1"
+          />
+          刷新
+        </el-button>
       </div>
-      <el-button :loading="refreshing" round @click="$emit('refresh')">
-        <IconifyIconOnline icon="ri:refresh-line" class="mr-1" />
-        刷新数据
-      </el-button>
     </div>
   </header>
 </template>
 
 <style scoped lang="scss">
-.hero {
-  position: relative;
+.wb-header {
   display: flex;
-  gap: 24px;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ra-space-sm) var(--ra-space-lg);
+  align-items: flex-end;
   justify-content: space-between;
-  padding: 24px 28px;
-  overflow: hidden;
-  background:
-    radial-gradient(
-      circle at 100% 0%,
-      var(--el-color-primary-light-8) 0%,
-      transparent 55%
-    ),
-    linear-gradient(
-      120deg,
-      var(--el-color-primary-light-9) 0%,
-      var(--el-bg-color-overlay) 70%
-    );
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--ra-radius-lg);
+  padding-bottom: var(--ra-space-md);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.hero__main {
+.wb-header__main {
   min-width: 0;
 }
 
-.hero__greeting {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
+.wb-header__eyebrow {
   margin: 0;
-  font-size: var(--ra-font-base);
-  color: var(--el-text-color-regular);
-}
-
-.hero__date {
-  padding: 2px 8px;
   font-size: var(--ra-font-xs);
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-radius: var(--ra-radius-pill);
+  color: var(--el-text-color-secondary);
 }
 
-.hero__title {
-  margin: 8px 0 6px;
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 700;
-  line-height: 1.25;
+.wb-header__title {
+  margin: 4px 0 0;
+  font-size: var(--ra-font-xl);
+  font-weight: 600;
+  line-height: 1.4;
   color: var(--el-text-color-primary);
-  letter-spacing: -0.02em;
 }
 
-.hero__desc {
-  max-width: 640px;
-  margin: 0;
-  font-size: var(--ra-font-base);
+.wb-header__desc {
+  max-width: 720px;
+  margin: 2px 0 0;
+  font-size: var(--ra-font-sm);
   line-height: 1.6;
   color: var(--el-text-color-secondary);
 }
 
-.hero__focus {
+.wb-header__aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ra-space-xs);
+  align-items: flex-end;
+}
+
+.wb-header__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--ra-space-sm);
   padding: 0;
-  margin: 16px 0 0;
+  margin: 0;
+  font-size: var(--ra-font-xs);
   list-style: none;
 
   li {
     display: inline-flex;
-    gap: 8px;
-    align-items: baseline;
-    padding: 5px 12px;
-    font-size: var(--ra-font-xs);
-    background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--ra-radius-pill);
+    gap: 4px;
   }
 
   span {
-    color: var(--el-text-color-secondary);
+    color: var(--el-text-color-placeholder);
   }
 
   strong {
-    font-size: var(--ra-font-sm);
-    color: var(--el-text-color-primary);
+    font-family: var(--ra-font-mono);
+    font-weight: 500;
+    color: var(--el-text-color-regular);
   }
 
   .danger strong {
@@ -161,74 +155,45 @@ const statusIcon = computed(() => {
   .warning strong {
     color: var(--el-color-warning);
   }
-
-  .success strong {
-    color: var(--el-color-success);
-  }
 }
 
-.hero__aside {
+.wb-header__actions {
   display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  gap: 12px;
-  align-items: flex-end;
-}
-
-.hero__status {
-  display: flex;
-  gap: 12px;
+  gap: var(--ra-space-sm);
   align-items: center;
-  min-width: 220px;
-  padding: 12px 16px;
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--ra-radius-lg);
+}
 
-  > svg,
-  > .iconify {
-    font-size: var(--ra-font-display);
-    color: var(--el-color-success);
-  }
+.wb-header__status {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: var(--ra-font-sm);
+  font-weight: 500;
+  color: var(--el-color-success);
 
-  strong {
-    display: block;
-    font-size: var(--ra-font-md);
-    color: var(--el-text-color-primary);
-  }
-
-  span {
-    font-size: var(--ra-font-xs);
-    color: var(--el-text-color-secondary);
-  }
-
-  &.is-warn > svg,
-  &.is-warn > .iconify {
+  &.is-warn {
     color: var(--el-color-warning);
   }
 
-  &.is-down > svg,
-  &.is-down > .iconify {
+  &.is-down {
     color: var(--el-color-danger);
   }
 }
 
+.wb-header__time {
+  font-size: var(--ra-font-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+
 @media (width <= 900px) {
-  .hero {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 20px;
+  .wb-header__aside {
+    align-items: flex-start;
+    width: 100%;
   }
 
-  .hero__aside {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .hero__status {
-    flex: 1;
-    min-width: 0;
+  .wb-header__actions {
+    flex-wrap: wrap;
   }
 }
 </style>

@@ -3,6 +3,7 @@ import { onMounted } from "vue";
 import { useContentFetchRecord } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 
 import HugeiconsDownload01 from "~icons/hugeicons/download-01";
@@ -14,6 +15,9 @@ defineOptions({
 const {
   form,
   loading,
+  loadError,
+  isFiltered,
+  clearFilters,
   columns,
   itemColumns,
   itemsVisible,
@@ -82,7 +86,16 @@ onMounted(() => {
           }"
           @page-size-change="handleSizeChange"
           @page-current-change="handleCurrentChange"
-        />
+        >
+          <template #empty>
+            <ReTableEmpty
+              :error="loadError"
+              :filtered="isFiltered"
+              @retry="onSearch"
+              @reset="clearFilters"
+            />
+          </template>
+        </pure-table>
       </template>
     </PureTableBar>
 

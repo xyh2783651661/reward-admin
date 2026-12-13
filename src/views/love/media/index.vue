@@ -28,7 +28,6 @@ const loading = ref(true);
 const uploadLoading = ref(false);
 const dataList = ref<LoveMedia[]>([]);
 const scope = ref<"gallery" | "pending">("gallery");
-let requestId = 0;
 const fileInputRef = ref<HTMLInputElement>();
 
 const pagination = reactive<PaginationProps>({
@@ -41,8 +40,11 @@ const pagination = reactive<PaginationProps>({
 const current = ref(1);
 const size = ref(30);
 
+// 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+let latestSearchId = 0;
+
 async function onSearch() {
-  const id = ++requestId;
+  const searchId = ++latestSearchId;
   loading.value = true;
   try {
     const query =
@@ -51,18 +53,18 @@ async function onSearch() {
       current: current.value,
       size: size.value
     });
-    if (id !== requestId) return;
+    if (searchId !== latestSearchId) return;
     dataList.value = data?.records ?? [];
     pagination.total = data?.total ?? 0;
     pagination.pageSize = data?.size ?? size.value;
     pagination.currentPage = data?.current ?? current.value;
   } catch {
-    if (id !== requestId) return;
+    if (searchId !== latestSearchId) return;
     dataList.value = [];
     pagination.total = 0;
     message("媒体列表加载失败", { type: "error" });
   } finally {
-    if (id === requestId) loading.value = false;
+    if (searchId === latestSearchId) loading.value = false;
   }
 }
 

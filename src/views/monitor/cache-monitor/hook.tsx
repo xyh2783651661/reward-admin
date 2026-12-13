@@ -573,7 +573,14 @@ export function useCacheMonitor() {
         itemHeight: 4,
         textStyle: { color: textColor, fontSize: 12 }
       },
-      grid: { left: 8, right: 8, top: 36, bottom: 4, containLabel: true },
+      grid: {
+        left: 8,
+        right: 8,
+        top: 36,
+        bottom: 4,
+        outerBoundsMode: "same",
+        outerBoundsContain: "axisLabel"
+      },
       xAxis: {
         type: "category",
         data: times,

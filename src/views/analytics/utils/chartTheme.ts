@@ -112,7 +112,8 @@ export function applyTheme(rawOption: AnyOption): AnyOption {
       right: 12,
       top: hasLegend ? 40 : 12,
       bottom: 4,
-      containLabel: true,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
       ...option.grid
     },
     ...option,
@@ -355,7 +356,14 @@ export function rankingOption(input: RankingInput): AnyOption {
     : [...input.items].sort((a, b) => a.value - b.value);
   const hasNegative = items.some(i => i.value < 0);
   return {
-    grid: { left: 4, right: 56, top: 8, bottom: 4, containLabel: true },
+    grid: {
+      left: 4,
+      right: 56,
+      top: 8,
+      bottom: 4,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel"
+    },
     tooltip: {
       trigger: "axis",
       axisPointer: {

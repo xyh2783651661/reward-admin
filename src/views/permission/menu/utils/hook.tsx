@@ -155,15 +155,21 @@ export function useMenu() {
     { label: "操作", fixed: "right", width: 160, slot: "operation" }
   ];
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
     try {
       const { data } = await getMenuTree();
+      if (searchId !== latestSearchId) return;
       dataList.value = data ?? [];
     } catch {
+      if (searchId !== latestSearchId) return;
       dataList.value = [];
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 

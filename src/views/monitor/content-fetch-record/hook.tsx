@@ -1,6 +1,9 @@
 import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
+import { copyTextToClipboard } from "@pureadmin/utils";
+import { formatDuration } from "@/utils/format";
 import { reactive, ref, toRaw, onMounted, computed } from "vue";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { message } from "@/utils/message";
 import type { PaginationProps } from "@pureadmin/table";
 import type { SearchField } from "@/components/ReSearchBar/types";
@@ -97,6 +100,12 @@ function getCostType(value?: number) {
   return "danger";
 }
 
+function copyTraceId(value: string) {
+  copyTextToClipboard(value)
+    ? message("TraceId 已复制", { type: "success" })
+    : message("复制失败", { type: "error" });
+}
+
 function buildRequest(form: Record<string, any>): ContentFetchRecordPageReq {
   const payload: ContentFetchRecordPageReq = {
     current: Number(form.current || 1),
@@ -131,8 +140,28 @@ export function useContentFetchRecord() {
     size: 10
   });
 
+  // 筛选与分页同步到 URL：刷新还原、链接分享、浏览器后退都能回到同一视图
+  const { syncToUrl, resetToDefaults, hasActiveFilters } = useListQuerySync(
+    form,
+    {
+      keys: [
+        "sourceKey",
+        "contentType",
+        "status",
+        "bizDate",
+        "traceId",
+        "requestTime",
+        "current",
+        "size"
+      ],
+      onExternalChange: () => onSearch()
+    }
+  );
+
   const dataList = ref<ContentFetchRecordPageItem[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
+  const isFiltered = ref(false);
   const { loading: exportLoading, runExport } = useDownload();
 
   const pagination = reactive<PaginationProps>({
@@ -229,47 +258,75 @@ export function useContentFetchRecord() {
     }
   ];
 
+  function statusLabel(status?: FetchStatus) {
+    const raw = `${status ?? ""}`;
+    if (!raw) return "-";
+    const hit = statusOptions.value.find(
+      option => `${option.value}`.toUpperCase() === raw.toUpperCase()
+    );
+    return hit?.label || raw;
+  }
+
+  /**
+   * 列按排障顺序排列：何时 → 结果 → 哪个信源 → 抓到多少 → 代价 → 为什么失败 → 如何追踪。
+   * 异常类属于低频排障字段，默认隐藏，可在列设置中打开。
+   */
   const columns: TableColumnList = [
     {
       label: "ID",
       prop: "id",
-      minWidth: 90
+      width: 80,
+      align: "right"
     },
     {
-      label: "业务日期",
-      prop: "bizDate",
-      minWidth: 120,
-      formatter: ({ bizDate }) => bizDate || "-"
-    },
-    {
-      label: "信源",
-      prop: "sourceKey",
-      minWidth: 160
-    },
-    {
-      label: "内容分类",
-      prop: "contentType",
-      minWidth: 120,
-      formatter: ({ contentType }) => contentType || "-"
+      label: "抓取时间",
+      prop: "createdTime",
+      width: 168,
+      cellRenderer: ({ row }) => (
+        <span class="tabular-nums">{formatTime(row.createdTime)}</span>
+      )
     },
     {
       label: "抓取结果",
       prop: "status",
-      minWidth: 120,
+      width: 96,
       cellRenderer: ({ row, props }) => (
         <el-tag
           size={props.size}
           type={getStatusType(row.status)}
           effect="plain"
         >
-          {row.status || "-"}
+          {statusLabel(row.status)}
         </el-tag>
+      )
+    },
+    {
+      label: "信源",
+      prop: "sourceKey",
+      minWidth: 180,
+      cellRenderer: ({ row }) => (
+        <div class="flex flex-col leading-tight">
+          <span>{row.sourceKey || "-"}</span>
+          {row.contentType ? (
+            <span class="text-xs text-(--el-text-color-secondary)">
+              {row.contentType}
+            </span>
+          ) : null}
+        </div>
+      )
+    },
+    {
+      label: "业务日期",
+      prop: "bizDate",
+      width: 110,
+      cellRenderer: ({ row }) => (
+        <span class="tabular-nums">{row.bizDate || "-"}</span>
       )
     },
     {
       label: "明细状态",
       prop: "detailStatus",
-      minWidth: 120,
+      width: 110,
       cellRenderer: ({ row, props }) => {
         const meta = detailStatusMeta(row.detailStatus);
         return (
@@ -284,46 +341,68 @@ export function useContentFetchRecord() {
     {
       label: "条目数",
       prop: "itemCount",
-      minWidth: 100,
-      formatter: ({ itemCount }) => (itemCount != null ? `${itemCount}` : "-")
+      width: 90,
+      align: "right",
+      cellRenderer: ({ row }) => (
+        <span class="tabular-nums">
+          {row.itemCount != null ? row.itemCount.toLocaleString() : "-"}
+        </span>
+      )
     },
     {
       label: "耗时",
       prop: "costTimeMs",
-      minWidth: 110,
-      cellRenderer: ({ row, props }) => (
-        <el-tag
-          size={props.size}
-          type={getCostType(row.costTimeMs)}
-          effect="plain"
-        >
-          {(row.costTimeMs ?? 0) + " ms"}
-        </el-tag>
-      )
+      width: 96,
+      align: "right",
+      cellRenderer: ({ row }) =>
+        row.costTimeMs == null ? (
+          <span>-</span>
+        ) : (
+          <span
+            class="tabular-nums"
+            style={{ color: `var(--el-color-${getCostType(row.costTimeMs)})` }}
+            title={`${row.costTimeMs.toLocaleString()} ms`}
+          >
+            {formatDuration(row.costTimeMs)}
+          </span>
+        )
     },
     {
       label: "错误信息",
       prop: "errorMessage",
-      minWidth: 240,
-      formatter: ({ errorMessage }) => errorMessage || "-"
+      minWidth: 220,
+      showOverflowTooltip: true,
+      cellRenderer: ({ row }) =>
+        row.errorMessage ? (
+          <span class="text-(--el-color-danger)">{row.errorMessage}</span>
+        ) : (
+          <span>-</span>
+        )
     },
     {
       label: "异常类",
       prop: "exceptionClass",
-      minWidth: 240,
+      minWidth: 220,
+      hide: true,
+      showOverflowTooltip: true,
       formatter: ({ exceptionClass }) => exceptionClass || "-"
     },
     {
       label: "TraceId",
       prop: "traceId",
-      minWidth: 180,
-      formatter: ({ traceId }) => traceId || "-"
-    },
-    {
-      label: "抓取时间",
-      prop: "createdTime",
-      minWidth: 180,
-      formatter: ({ createdTime }) => formatTime(createdTime)
+      minWidth: 200,
+      cellRenderer: ({ row }) =>
+        row.traceId ? (
+          <span
+            onDblclick={() => copyTraceId(row.traceId)}
+            title="双击复制"
+            class="cursor-copy font-mono text-xs"
+          >
+            {row.traceId}
+          </span>
+        ) : (
+          <span>-</span>
+        )
     },
     {
       label: "操作",
@@ -370,33 +449,47 @@ export function useContentFetchRecord() {
     onSearch();
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
+    const searchId = ++latestSearchId;
     loading.value = true;
+    syncToUrl();
 
     try {
       const payload = buildRequest(toRaw(form));
       const { data } =
         await getContentFetchRecordPage<ContentFetchRecordPageItem>(payload);
+      if (searchId !== latestSearchId) return;
 
+      loadError.value = "";
+      isFiltered.value = hasActiveFilters();
       dataList.value = data.records ?? [];
       pagination.total = data.total ?? 0;
       pagination.pageSize = data.size ?? form.size;
       pagination.currentPage = data.current ?? form.current;
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       console.error("加载内容源抓取流水失败", error);
+      loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
       dataList.value = [];
       pagination.total = 0;
       message("加载内容源抓取流水失败", { type: "error" });
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) loading.value = false;
     }
   }
 
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
-    form.current = 1;
-    form.size = 10;
+    resetToDefaults();
+    onSearch();
+  }
+
+  function clearFilters() {
+    resetToDefaults();
     onSearch();
   }
 
@@ -463,6 +556,9 @@ export function useContentFetchRecord() {
   return {
     form,
     loading,
+    loadError,
+    isFiltered,
+    clearFilters,
     columns,
     itemColumns,
     itemsVisible,

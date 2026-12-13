@@ -8,9 +8,8 @@ import {
   getReasonLabel,
   type ProviderCardItem
 } from "../hook/useGeoProviderStatus";
-import { useRenderIcon } from "@/components/ReIcon/src/hooks";
-
-import Refresh from "~icons/ep/refresh";
+import HealthOverview from "../../provider-health-shared/HealthOverview.vue";
+import { useBoardAutoRefresh } from "../../provider-health-shared/useBoardAutoRefresh";
 
 defineOptions({
   name: "GeoProviderStatus"
@@ -23,6 +22,9 @@ const emit = defineEmits<{
 
 const {
   loading,
+  refreshing,
+  lastUpdated,
+  keyword,
   filteredList,
   statsOverview,
   statusFilter,
@@ -41,6 +43,27 @@ const {
   getPoolLabel
 } = useGeoProviderStatus();
 
+const {
+  enabled: autoRefresh,
+  countdown,
+  now,
+  resetCountdown
+} = useBoardAutoRefresh("geo", onSearch);
+
+function manualRefresh() {
+  resetCountdown();
+  onSearch();
+}
+
+function onFilter(value: string) {
+  toggleStatusFilter(value as Parameters<typeof toggleStatusFilter>[0]);
+}
+
+function clearFilters() {
+  keyword.value = "";
+  toggleStatusFilter("all");
+}
+
 function statusClass(item: ProviderCardItem) {
   return `is-${(item.status || "unknown").toLowerCase()}`;
 }
@@ -58,61 +81,20 @@ onMounted(() => {
 
 <template>
   <div class="provider-board">
-    <!-- 可点击统计条 -->
-    <div class="stats-strip" role="group" aria-label="按状态过滤供应商">
-      <button
-        type="button"
-        class="stat-chip"
-        :class="{ 'is-active': statusFilter === 'all' }"
-        @click="toggleStatusFilter('all')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.totalProviders }}</span>
-        <span class="stat-chip__label">全部来源</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-up"
-        :class="{
-          'is-active': statusFilter === 'UP',
-          'is-zero': statsOverview.upCount === 0
-        }"
-        @click="toggleStatusFilter('UP')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.upCount }}</span>
-        <span class="stat-chip__label">正常</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-abnormal"
-        :class="{
-          'is-active': statusFilter === 'abnormal',
-          'is-zero': statsOverview.warnCount + statsOverview.downCount === 0
-        }"
-        @click="toggleStatusFilter('abnormal')"
-      >
-        <span class="stat-chip__value">{{
-          statsOverview.warnCount + statsOverview.downCount
-        }}</span>
-        <span class="stat-chip__label">异常 / 停机</span>
-      </button>
-      <button
-        type="button"
-        class="stat-chip is-alert"
-        @click="emit('view-alerts', '')"
-      >
-        <span class="stat-chip__value">{{ statsOverview.openAlertCount }}</span>
-        <span class="stat-chip__label">未解决告警</span>
-      </button>
-      <div class="stats-strip__spacer" />
-      <el-button
-        :icon="useRenderIcon(Refresh)"
-        :loading="loading"
-        circle
-        title="刷新"
-        aria-label="刷新来源状态"
-        @click="onSearch"
-      />
-    </div>
+    <HealthOverview
+      v-model:keyword="keyword"
+      v-model:auto-refresh="autoRefresh"
+      :stats="statsOverview"
+      :filter="statusFilter"
+      entity-label="来源"
+      :refreshing="refreshing"
+      :last-updated="lastUpdated"
+      :now="now"
+      :countdown="countdown"
+      @filter="onFilter"
+      @refresh="manualRefresh"
+      @view-alerts="emit('view-alerts', '')"
+    />
 
     <Transition name="batch-slide">
       <div v-if="selectedCount > 0" class="batch-bar">
@@ -168,20 +150,21 @@ onMounted(() => {
     <el-empty
       v-else-if="filteredList.length === 0"
       :description="
-        statusFilter === 'all' ? '暂无来源数据' : '当前过滤条件下无来源'
+        statusFilter === 'all' && !keyword
+          ? '暂无来源数据'
+          : '当前过滤条件下无来源'
       "
     >
-      <el-button
-        v-if="statusFilter !== 'all'"
-        @click="toggleStatusFilter('all')"
+      <el-button v-if="statusFilter !== 'all' || keyword" @click="clearFilters"
         >查看全部</el-button
       >
     </el-empty>
 
-    <div v-else class="card-grid">
+    <TransitionGroup v-else name="card" tag="div" class="card-grid">
       <article
-        v-for="item in filteredList"
+        v-for="(item, index) in filteredList"
         :key="item.provider + '|' + item.poolName"
+        :style="{ '--i': Math.min(index, 12) }"
         class="provider-card"
         :class="[
           statusClass(item),
@@ -306,7 +289,7 @@ onMounted(() => {
           >
         </footer>
       </article>
-    </div>
+    </TransitionGroup>
   </div>
 </template>
 
@@ -322,45 +305,18 @@ onMounted(() => {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .card-enter-active,
+  .card-leave-active,
+  .card-move {
+    transition: none;
+  }
+}
+
 .provider-board {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.stats-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.stats-strip__spacer {
-  flex: 1;
-}
-
-.stat-chip {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 8px 14px;
-  cursor: pointer;
-  background: var(--el-fill-color-lighter);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--ra-radius-md);
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-
-.stat-chip__value {
-  font-size: var(--ra-font-xl);
-  font-weight: 700;
-}
-
-.stat-chip__label {
-  font-size: var(--ra-font-xs);
-  color: var(--el-text-color-secondary);
 }
 
 .batch-bar {
@@ -534,5 +490,33 @@ onMounted(() => {
 
 .provider-card__actions-spacer {
   flex: 1;
+}
+
+/* ===== 卡片过渡 ===== */
+.card-enter-active {
+  transition:
+    opacity 0.32s ease,
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 28ms);
+}
+
+.card-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.card-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.card-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.card-move {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 </style>

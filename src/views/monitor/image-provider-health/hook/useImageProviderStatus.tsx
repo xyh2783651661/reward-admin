@@ -60,6 +60,10 @@ export const getReasonLabel = createReasonLabelGetter(REASON_LABEL_MAP);
 export function useImageProviderStatus() {
   const dataList = ref<ImageProviderCardItem[]>([]);
   const loading = ref(true);
+  /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
+  const refreshing = ref(false);
+  const lastUpdated = ref<number | null>(null);
+  const keyword = ref("");
   /** 勾选的 provider 名单（卡片复选框） */
   const selectedProviders = ref<string[]>([]);
   /** 统计条点击过滤 */
@@ -87,6 +91,10 @@ export function useImageProviderStatus() {
       list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
     } else if (statusFilter.value !== "all") {
       list = list.filter(i => i.status === statusFilter.value);
+    }
+    const kw = keyword.value.trim().toLowerCase();
+    if (kw) {
+      list = list.filter(i => i.provider.toLowerCase().includes(kw));
     }
     return [...list].sort((a, b) => {
       const sa = STATUS_SEVERITY[a.status] ?? 9;
@@ -116,18 +124,29 @@ export function useImageProviderStatus() {
     selectedProviders.value = filteredList.value.map(i => i.provider);
   }
 
+  // 探测 / 启停 / 搜索都会刷新概览，只采纳最后一次请求的结果
+  let latestStatsId = 0;
+
   async function loadStats() {
+    const statsId = ++latestStatsId;
     try {
       const { data } =
         await getImageProviderStatsOverview<ImageProviderStatsOverview>();
+      if (statsId !== latestStatsId) return;
       Object.assign(statsOverview, data);
     } catch (error) {
+      if (statsId !== latestStatsId) return;
       message(getErrorMessage(error, "加载统计概览失败"), { type: "error" });
     }
   }
 
+  // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  let latestSearchId = 0;
+
   async function onSearch() {
-    loading.value = true;
+    const searchId = ++latestSearchId;
+    if (lastUpdated.value == null) loading.value = true;
+    refreshing.value = true;
     try {
       // 来源数量有限，卡片看板一次性拉取全部（复用分页接口，size 放大）
       const { data } =
@@ -135,6 +154,7 @@ export function useImageProviderStatus() {
           current: 1,
           size: 100
         });
+      if (searchId !== latestSearchId) return;
       dataList.value = (data.records ?? []).map(item => ({
         ...item,
         _probing: false,
@@ -147,12 +167,18 @@ export function useImageProviderStatus() {
         names.has(p)
       );
       await loadStats();
+      lastUpdated.value = Date.now();
     } catch (error) {
+      if (searchId !== latestSearchId) return;
       console.error("加载图片来源健康数据失败", error);
-      dataList.value = [];
+      // 静默刷新失败时保留已有卡片，只提示错误
+      if (lastUpdated.value == null) dataList.value = [];
       message("加载图片来源健康数据失败", { type: "error" });
     } finally {
-      loading.value = false;
+      if (searchId === latestSearchId) {
+        loading.value = false;
+        refreshing.value = false;
+      }
     }
   }
 
@@ -273,6 +299,9 @@ export function useImageProviderStatus() {
 
   return {
     loading,
+    refreshing,
+    lastUpdated,
+    keyword,
     dataList,
     filteredList,
     statsOverview,

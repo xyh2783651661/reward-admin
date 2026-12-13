@@ -8,6 +8,7 @@ import {
 } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { useCopyToClipboard } from "@pureadmin/utils";
 import { message } from "@/utils/message";
@@ -20,6 +21,9 @@ defineOptions({
 
 const {
   loading,
+  loadError,
+  isFiltered,
+  clearFilters,
   dataList,
   columns,
   searchFields,
@@ -34,6 +38,9 @@ const {
   openPlatform,
   loadPlatforms,
   applyRouteQuery,
+  isSelfNavigation,
+  hasManagedKey,
+  syncToUrl,
   onSearch,
   refreshAll,
   handleSearch,
@@ -66,8 +73,13 @@ const route = useRoute();
 const pagePath = route.path;
 watch(
   () => route.query,
-  async () => {
-    if (route.path !== pagePath) return;
+  async query => {
+    if (route.path !== pagePath || isSelfNavigation(query)) return;
+    // 切回缓存标签页时地址常不带 query：保留当前筛选并补写回 URL
+    if (!hasManagedKey(query)) {
+      syncToUrl();
+      return;
+    }
     applyRouteQuery();
     await refreshAll();
   }
@@ -121,7 +133,16 @@ watch(
           }"
           @page-size-change="handleSizeChange"
           @page-current-change="handleCurrentChange"
-        />
+        >
+          <template #empty>
+            <ReTableEmpty
+              :error="loadError"
+              :filtered="isFiltered"
+              @retry="refreshAll"
+              @reset="clearFilters"
+            />
+          </template>
+        </pure-table>
       </template>
     </PureTableBar>
 
