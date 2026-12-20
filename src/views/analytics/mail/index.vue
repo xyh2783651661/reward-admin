@@ -6,6 +6,7 @@ import {
   type AnalyticsMailOverview
 } from "@/api/analytics";
 import AnalyticsChart from "../components/AnalyticsChart.vue";
+import AnalyticsNote from "../components/AnalyticsNote.vue";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
 import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
@@ -228,6 +229,11 @@ const failReasonOption = computed(() =>
       :has-data="!!data"
       @retry="load"
     />
+
+    <AnalyticsNote title="不可用口径说明">
+      邮件阶段（入队 / 发送成功 / 等待重试 /
+      最终失败）与恢复率：当前接口只提供发送成功、失败、类型与失败原因汇总，未提供阶段流转与重试恢复字段，页面不将「成功」等同于已送达或已读，也不推算恢复率。
+    </AnalyticsNote>
 
     <template v-if="data">
       <LeadStrip>

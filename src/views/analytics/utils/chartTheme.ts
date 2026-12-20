@@ -328,7 +328,7 @@ export function cartesianOption(input: CartesianInput): AnyOption {
 
 export interface RankingItem {
   name: string;
-  value: number;
+  value: number | null;
   color?: string;
   /** Tooltip 里的业务解释 */
   note?: string;
@@ -353,8 +353,8 @@ export interface RankingInput {
 export function rankingOption(input: RankingInput): AnyOption {
   const items = input.keepOrder
     ? input.items
-    : [...input.items].sort((a, b) => a.value - b.value);
-  const hasNegative = items.some(i => i.value < 0);
+    : [...input.items].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
+  const hasNegative = items.some(i => i.value != null && i.value < 0);
   return {
     grid: {
       left: 4,
@@ -379,7 +379,7 @@ export function rankingOption(input: RankingInput): AnyOption {
             {
               color: item.color ?? PALETTE[0],
               label: input.valueName,
-              value: input.format(item.value)
+              value: item.value == null ? "暂无可比数据" : input.format(item.value)
             }
           ],
           item.note
@@ -408,7 +408,7 @@ export function rankingOption(input: RankingInput): AnyOption {
           value: i.value,
           itemStyle: {
             color: i.color ?? PALETTE[0],
-            borderRadius: i.value >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3]
+            borderRadius: i.value == null || i.value >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3]
           }
         })),
         label: {

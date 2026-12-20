@@ -7,6 +7,7 @@ import {
   type AnalyticsAiOverview
 } from "@/api/analytics";
 import AnalyticsChart from "../components/AnalyticsChart.vue";
+import AnalyticsNote from "../components/AnalyticsNote.vue";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
 import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
@@ -489,6 +490,11 @@ const lead = computed(() => {
       :has-data="!!data"
       @retry="load"
     />
+
+    <AnalyticsNote title="不可用口径说明">
+      按业务场景的 P95 耗时与失败重试消耗拆分（失败调用 Token /
+      重试额外费用）：当前接口只提供按模型/业务类型的平均耗时、失败次数与回退链，未提供分场景分位耗时和失败重试消耗字段，页面不估算；可先看下方回退链与慢请求明细。
+    </AnalyticsNote>
 
     <template v-if="data && lead">
       <LeadStrip>

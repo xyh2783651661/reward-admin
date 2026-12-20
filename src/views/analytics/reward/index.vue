@@ -20,7 +20,7 @@ import StatsMetaLine from "../components/StatsMetaLine.vue";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import { SEMANTIC, cartesianOption, rankingOption } from "../utils/chartTheme";
 import { formatNumber, formatPercent, successRateTone } from "../utils/format";
-import { compareHalves, peakIndex, sum } from "../utils/series";
+import { peakIndex, sum } from "../utils/series";
 
 defineOptions({ name: "AnalyticsReward" });
 
@@ -45,33 +45,86 @@ const lead = computed(() => ({
 const latestExam = computed(() => scoreTrend.value.at(-1));
 
 const findingRules =
-  "科目平均分低于目标（达标率 < 50% 为严重，仅展示差距最大的 3 个科目）；最近一次考试排名下降";
+  "科目平均得分率差（未舍入）< 0 记为低于目标，仅展示差距最大的 3 个科目；最近一次考试仅在明确可比时提示排名下降";
+
+type TargetGapRow = NonNullable<
+  AnalyticsRewardOverview["targetGapStats"]
+>[number];
+
+/**
+ * UX-W-R3：平均得分率差（百分点）——优先使用后端未舍入精确值，旧数据回退到 1 位展示值。
+ * 未知（缺满分/目标）返回 null，不当作 0。
+ */
+function meanScoreRateGap(row: TargetGapRow): number | null {
+  if (row.meanScoreRateGap !== undefined) return row.meanScoreRateGap;
+  return row.avgGapPercentagePoints ?? null;
+}
+
+/**
+ * UX-W-R3：平均得分率是否达到目标，只按未舍入差的正负判定。
+ * - 后端给 meanReached 时直接使用（>=0 达标，<0 低于目标，null 未知）；
+ * - 仅有未舍入差值时按 >=0 判定；
+ * - 只有四舍五入后的 0 时无法分辨正负，按未知处理（不判达标，避免 -0.04 舍入成 0 误判）。
+ */
+function meanReachedTarget(row: TargetGapRow): boolean | null {
+  if (row.meanReached !== undefined && row.meanReached !== null)
+    return row.meanReached;
+  if (row.meanScoreRateGap !== undefined && row.meanScoreRateGap !== null)
+    return row.meanScoreRateGap >= 0;
+  const rounded = row.avgGapPercentagePoints;
+  if (rounded == null) return null;
+  if (rounded === 0) return null;
+  return rounded > 0;
+}
+
+function gapLabel(row: TargetGapRow): string {
+  const value = meanScoreRateGap(row);
+  if (value == null || meanReachedTarget(row) === null) return "—";
+  if (value !== 0 && Math.abs(value) < 0.01)
+    return value < 0 ? "低于目标不足 0.01" : "超过目标不足 0.01";
+  return `${value > 0 ? "+" : ""}${formatNumber(value, 2)}`;
+}
+
+function gapClass(row: TargetGapRow): string {
+  const reached = meanReachedTarget(row);
+  return reached == null ? "" : reached ? "text-positive" : "text-negative";
+}
 
 const findings = computed<Finding[]>(() => {
   const d = data.value;
   if (!d) return [];
   const list: Finding[] = [];
-  const behind = [...(d.targetGapStats ?? [])]
-    .filter(s => s.avgGap < 0)
-    .sort((a, b) => a.avgGap - b.avgGap);
+  // UX-W-R3：预警与平均达标卡片共用「未舍入平均得分率差 < 0」口径，不再用达标率 < 50% 代替均值。
+  // 未知不判低于目标；案例 100 与 0 分（目标 90）平均 50、差 -40pp → 预警。
+  const behind = (d.targetGapStats ?? [])
+    .filter(s => meanReachedTarget(s) === false)
+    .sort((a, b) => (meanScoreRateGap(a) ?? 0) - (meanScoreRateGap(b) ?? 0));
   for (const s of behind.slice(0, 3)) {
+    const rawGapText = s.avgGap == null
+      ? ""
+      : `（平均 ${formatNumber(s.avgScore, 1)} 分，目标 ${formatNumber(s.avgTarget, 1)} 分）`;
     list.push({
-      level: s.achievementRate < 50 ? "critical" : "warning",
+      level: "warning",
       module: "成绩",
-      title: `${s.subjectName} 平均分低于目标`,
-      evidence: `平均 ${formatNumber(s.avgScore, 1)} 分，目标 ${formatNumber(s.avgTarget, 1)} 分，差 ${formatNumber(Math.abs(s.avgGap), 1)} 分；达标 ${s.aboveCount} 次 / 未达标 ${s.belowCount} 次（达标率 ${formatPercent(s.achievementRate)}）`
+      title: `${s.subjectName} 平均得分率低于目标`,
+      evidence: `平均得分率差 ${gapLabel(s)} 个百分点${rawGapText}，达标科次 ${s.aboveCount} / ${s.count}（达标率 ${formatPercent(s.achievementRate)}）`
     });
   }
   const rank = rankTrend.value;
   if (rank.length >= 2) {
     const last = rank[rank.length - 1];
     const prev = rank[rank.length - 2];
-    if (last.rankValue > prev.rankValue) {
+    // UX-W W1/cases D+H：只有明确可比（同账号/学段/类型/范围）才生成进退步结论；
+    // 跨账号或跨范围的相邻点不比较，避免「班级第5→年级第30=退步25名」的误判。
+    if (
+      last.comparableWithPrevious === true &&
+      last.rankValue > prev.rankValue
+    ) {
       list.push({
         level: "info",
         module: "成绩",
         title: "最近一次考试排名下降",
-        evidence: `${prev.examName} 第 ${prev.rankValue} 名 → ${last.examName} 第 ${last.rankValue} 名（下降 ${last.rankValue - prev.rankValue} 名）`
+        evidence: `${prev.examName} 第 ${prev.rankValue} 名 → ${last.examName} 第 ${last.rankValue} 名（下降 ${last.rankValue - prev.rankValue} 名，均为${last.rankScope ?? "同一"}范围）`
       });
     }
   }
@@ -89,24 +142,8 @@ const trendFacts = computed<Fact[]>(() => {
       value: formatPercent(t[best].scoreRate),
       hint: `${t[best].examName}（${t[best].examDate}）`
     });
-  const cmp = compareHalves(t.map(i => i.scoreRate));
-  if (cmp)
-    facts.push({
-      label: "近期 vs 早期得分率",
-      value: `${cmp.diff >= 0 ? "+" : ""}${formatNumber(cmp.diff, 1)} 个百分点`,
-      hint: `${formatPercent(cmp.first)} → ${formatPercent(cmp.second)}`
-    });
-  const ranks = rankTrend.value;
-  if (ranks.length) {
-    const bestRank = ranks.reduce((a, b) =>
-      b.rankValue < a.rankValue ? b : a
-    );
-    facts.push({
-      label: "历史最佳排名",
-      value: `第 ${bestRank.rankValue} 名`,
-      hint: `${bestRank.examName}（${bestRank.examDate}）`
-    });
-  }
+  // UX-W-R3：全局总览可能混合多个账号/学段/考试类型，缺少明确可比人群时
+  // 不再输出「近期 vs 早期」个人进步结论与「历史最佳排名」提示（保留单点与总体统计）。
   return facts;
 });
 
@@ -133,11 +170,21 @@ const subjectFacts = computed<Fact[]>(() => {
   }
   const gaps = d.targetGapStats ?? [];
   if (gaps.length) {
-    const reached = gaps.filter(g => g.avgGap >= 0).length;
+    // UX-W-R3：平均达标只按「未舍入平均得分率差」正负判定，未知不判达标，
+    // 不能用达标率 >=50% 代替均值判定（100 与 0 分、目标 90：平均 50、差 -40pp → 不达标）。
+    const reached = gaps.filter(g => meanReachedTarget(g) === true).length;
     facts.push({
-      label: "平均分达到目标的科目",
+      label: "平均得分率达到目标的科目",
       value: `${reached} / ${gaps.length}`,
-      hint: "平均分 ≥ 目标分记为达标"
+      hint: "按未舍入平均得分率差 ≥ 0 判定（跨满分可比；未知不判达标）"
+    });
+    // 平均分/平均得分率差与达标科次分列：科次按每次考试的得分率 vs 目标率逐次判定。
+    const aboveTotal = gaps.reduce((acc, g) => acc + (g.aboveCount ?? 0), 0);
+    const countTotal = gaps.reduce((acc, g) => acc + (g.count ?? 0), 0);
+    facts.push({
+      label: "达标科次",
+      value: `${formatNumber(aboveTotal)} / ${formatNumber(countTotal)}`,
+      hint: "按每次考试得分率与目标率逐次判定，与均值达标分列"
     });
   }
   return facts;
@@ -158,15 +205,25 @@ const subjectRateOption = computed(() =>
 
 const gapOption = computed(() =>
   rankingOption({
-    items: (data.value?.targetGapStats ?? []).map(s => ({
-      name: s.subjectName,
-      value: s.avgGap,
-      color: s.avgGap >= 0 ? SEMANTIC.positive : SEMANTIC.negative,
-      label: `${s.avgGap > 0 ? "+" : ""}${formatNumber(s.avgGap, 1)}`,
-      note: `平均 ${formatNumber(s.avgScore, 1)} 分，目标 ${formatNumber(s.avgTarget, 1)} 分，达标率 ${formatPercent(s.achievementRate)}`
-    })),
-    valueName: "平均分差",
-    format: v => `${v > 0 ? "+" : ""}${formatNumber(v, 1)}`
+    items: (data.value?.targetGapStats ?? []).map(s => {
+      // 所有科目共用百分点坐标，避免同一根轴上混合分数与百分比。
+      const reached = meanReachedTarget(s);
+      const value = meanScoreRateGap(s);
+      return {
+        name: s.subjectName,
+        value: reached === null ? null : value,
+        color:
+          reached === null
+            ? SEMANTIC.neutral
+            : reached
+              ? SEMANTIC.positive
+              : SEMANTIC.negative,
+        label: reached === null ? "暂无可比数据" : `${gapLabel(s)} 个百分点`,
+        note: `达标科次 ${s.aboveCount}/${s.count}（${formatPercent(s.achievementRate)}）`
+      };
+    }),
+    valueName: "平均得分率差（百分点）",
+    format: v => `${v > 0 ? "+" : ""}${formatNumber(v, 2)} 个百分点`
   })
 );
 
@@ -196,9 +253,11 @@ const scoreTrendOption = computed(() => {
     },
     tooltipNote: i => {
       const item = t[i ?? -1];
-      return item
-        ? `${item.examName} · 总分 ${item.totalScore} / ${item.totalFullScore}`
-        : undefined;
+      if (!item) return undefined;
+      // UX-W W1：满分未知时显示「未知」，不把 null 直接拼进文案或当成 0（cases F）。
+      const full =
+        item.totalFullScore === null ? "未知" : String(item.totalFullScore);
+      return `${item.examName} · 总分 ${item.totalScore} / ${full}`;
     },
     xLabel: { rotate: t.length > 8 ? 30 : 0 }
   });
@@ -306,7 +365,7 @@ const rankOption = computed(() => {
         <template #facts>
           <FactList
             :items="subjectFacts"
-            note="得分率便于跨科目比较，不受满分差异影响；分差 = 平均分 − 目标分。"
+            note="按每次得分率减去目标得分率，再取平均。差值以百分点表示。"
           />
         </template>
         <div class="pair">
@@ -389,13 +448,9 @@ const rankOption = computed(() => {
                 width="80"
                 align="right"
               />
-              <el-table-column label="分差" width="80" align="right">
+              <el-table-column label="得分率差（百分点）" width="150" align="right">
                 <template #default="{ row }">
-                  <span
-                    :class="row.avgGap >= 0 ? 'text-positive' : 'text-negative'"
-                  >
-                    {{ row.avgGap > 0 ? "+" : "" }}{{ row.avgGap }}
-                  </span>
+                  <span :class="gapClass(row)">{{ gapLabel(row) }}</span>
                 </template>
               </el-table-column>
               <el-table-column label="达标率" width="160">

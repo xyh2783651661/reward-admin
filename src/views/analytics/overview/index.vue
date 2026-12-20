@@ -8,6 +8,7 @@ import {
   getAnalyticsTaskExecution
 } from "@/api/analytics";
 import AnalyticsChart from "../components/AnalyticsChart.vue";
+import AnalyticsNote from "../components/AnalyticsNote.vue";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
 import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
@@ -17,6 +18,8 @@ import RateBar from "../components/RateBar.vue";
 import Readout from "../components/Readout.vue";
 import Sparkline from "../components/Sparkline.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
+import WordAtlasPanel from "../components/WordAtlasPanel.vue";
+import InteractionEventsPanel from "../components/InteractionEventsPanel.vue";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import { useModuleLinks, type ModuleKey } from "../composables/useModuleLinks";
 import { PALETTE, SEMANTIC, cartesianOption } from "../utils/chartTheme";
@@ -789,6 +792,25 @@ const findingRules = Object.values(FINDING_RULES).join("；");
         </section>
       </div>
     </template>
+
+    <!-- R2 W4：不可用指标口径说明 + Word Atlas 只读统计与交互事件聚合（默认关闭采集） -->
+    <section class="block" aria-label="不可用指标说明">
+      <header class="block__head">
+        <h2>暂不可用的统计口径</h2>
+        <span
+          >当前接口未提供对应字段的指标明确标注原因，不用现有字段推算或补
+          0</span
+        >
+      </header>
+      <AnalyticsNote title="不可用原因">
+        AI 分场景 P95 与失败重试消耗、邮件入队/等待重试/最终失败阶段与恢复率、
+        内容发布「首发成功 / 尝试成功 / 最终成功」三种分母与按作品重试历程、
+        接口与客户端版本维度：当前分析接口只返回平均耗时、总体成功/失败与业务类型/平台等汇总字段，
+        未提供上述明细字段，页面不展示估算值；待接口提供后再开放。
+      </AnalyticsNote>
+    </section>
+    <WordAtlasPanel :range="range" />
+    <InteractionEventsPanel :range="range" />
   </AnalyticsPage>
 </template>
 

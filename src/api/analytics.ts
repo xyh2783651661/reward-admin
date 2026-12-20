@@ -580,6 +580,9 @@ export function getAnalyticsMailOverview(range = 90) {
 
 type SubjectScoreStats = {
   subjectName: string;
+  /** UX-W-R2 / P0-3：学段 + 科目 ID 分组，避免初高中同名数学合并 */
+  stage?: string;
+  subjectId?: number;
   count: number;
   avgScore: number;
   avgScoreRate: number;
@@ -591,7 +594,9 @@ type ExamResult = {
   examName: string;
   examDate: string;
   stage: string;
+  /** UX-W W1：奖励状态与金额分列；未开/待算/失败时 totalReward 为 null */
   rewardStatus: string;
+  totalReward: number | null;
 };
 
 type RankPoint = {
@@ -599,14 +604,28 @@ type RankPoint = {
   examName: string;
   rankValue: number;
   participantCount: number;
+  /** UX-W W1：排名范围，跨范围不可比较 */
+  rankScope?: string;
+  /** UX-W W1/cases H+D：仅当与上一点同账号/学段/类型/范围时才可生成个人进退步 */
+  comparableWithPrevious?: boolean;
 };
 
 type TargetGapStats = {
   subjectName: string;
+  /** UX-W-R2 / P0-3：学段 + 科目 ID 分组 */
+  stage?: string;
+  subjectId?: number;
   count: number;
   avgScore: number;
   avgTarget: number;
-  avgGap: number;
+  /** UX-W-R2 / P0-2：跨满分原始分差为 null，不当 0 */
+  avgGap: number | null;
+  /** 跨满分可比的百分点差（展示用，1 位小数） */
+  avgGapPercentagePoints?: number | null;
+  /** UX-W-R3：平均得分率差（未舍入，百分点），用于均值达标判定 */
+  meanScoreRateGap?: number | null;
+  /** UX-W-R3：平均得分率是否达到目标（未舍入差 >=0；未知为 null） */
+  meanReached?: boolean | null;
   aboveCount: number;
   belowCount: number;
   achievementRate: number;
@@ -616,9 +635,12 @@ type ScoreTrendPoint = {
   examDate: string;
   examName: string;
   totalScore: number;
-  totalFullScore: number;
-  scoreRate: number;
-  totalReward: number;
+  /** UX-W W1：有科目缺满分时为 null，不得用偏小分母算 140% */
+  totalFullScore: number | null;
+  /** UX-W W1：缺满分时为 null，不是 0 */
+  scoreRate: number | null;
+  /** UX-W W1：仅计算成功场有金额（含 0），未开/待算/失败为 null */
+  totalReward: number | null;
 };
 
 type AnalyticsRewardOverview = {
@@ -631,6 +653,20 @@ type AnalyticsRewardOverview = {
   scoreTrend?: ScoreTrendPoint[];
 };
 
+/**
+ * UX-W W2：成绩趋势筛选回显（GET /exam/trend 的 filters 字段）。
+ * 全部可选，用于返回列表/详情时保留筛选；缺字段按旧端行为处理。
+ */
+type ExamTrendFilters = {
+  stage?: string;
+  from?: string;
+  to?: string;
+  examType?: string;
+  subjectName?: string;
+  rankScope?: string;
+  recentN?: number;
+};
+
 export function getAnalyticsRewardOverview() {
   return http.request<ApiResult<AnalyticsResult<AnalyticsRewardOverview>>>(
     "get",
@@ -638,8 +674,82 @@ export function getAnalyticsRewardOverview() {
   );
 }
 
+// ==================== Word Atlas 学习统计（R2 W4，只读） ====================
+
+type WordAtlasDailyStat = {
+  statDate: string;
+  newWords: number;
+  reviews: number;
+  correct: number;
+  activeSeconds: number;
+};
+
+type AnalyticsWordAtlasOverview = {
+  startDate: string;
+  endDate: string;
+  /** 区间内复习事件次数（CARD_REVIEW 事件流，可与去重词卡数交叉核对） */
+  reviewEventCount: number;
+  /** 区间内去重词卡数（DISTINCT word_id） */
+  distinctReviewedCards: number;
+  reviewedTodayEvents: number;
+  reviewedTodayCards: number;
+  /** 当前卡片投影中今日到期数量（当前快照，非历史当日快照） */
+  dueTodayCards: number;
+  /** 当前卡片投影中已积压数量（当前快照） */
+  overdueCards: number;
+  totalCards: number;
+  /** 今日日统计；当日无日统计行时为 null（不补猜） */
+  todayNewWords: number | null;
+  todayDayStatReviews: number | null;
+  todayCorrect: number | null;
+  dailyStats: WordAtlasDailyStat[];
+  unavailableReasons: string[];
+  historicalDueSnapshotAvailable: boolean;
+  dueSnapshotNote: string;
+};
+
+export function getAnalyticsWordAtlasOverview(range = 30) {
+  return http.request<ApiResult<AnalyticsResult<AnalyticsWordAtlasOverview>>>(
+    "get",
+    `/api/analytics/wordatlas/overview?range=${range}`
+  );
+}
+
+// ==================== 交互事件聚合（R2 W4，默认关闭采集） ====================
+
+type InteractionEventRow = {
+  client: string | null;
+  version: string | null;
+  step: string;
+  result: string;
+  count: number;
+  avgCostMs: number | null;
+};
+
+type InteractionEventSummary = {
+  enabled: boolean;
+  available: boolean;
+  unavailableReason: string | null;
+  recordedInRange: number;
+  accepted: number;
+  deduplicated: number;
+  rejected: number;
+  rows: InteractionEventRow[];
+};
+
+export function getInteractionEventSummary(range = 30) {
+  return http.request<ApiResult<InteractionEventSummary>>(
+    "get",
+    `/api/analytics/interaction/summary?range=${range}`
+  );
+}
+
 export type {
   AnalyticsAiOverview,
+  AnalyticsWordAtlasOverview,
+  WordAtlasDailyStat,
+  InteractionEventRow,
+  InteractionEventSummary,
   AnalyticsAccessOverview,
   AnalyticsTaskOverview,
   AnalyticsContentOverview,
@@ -683,6 +793,7 @@ export type {
   RankPoint,
   TargetGapStats,
   ScoreTrendPoint,
+  ExamTrendFilters,
   LatencyBucket,
   BatchScript,
   FallbackChain,

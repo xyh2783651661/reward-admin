@@ -7,11 +7,13 @@ import {
   getAnalyticsMailOverview,
   getAnalyticsPublishOverview,
   getAnalyticsTaskExecution,
+  getAnalyticsWordAtlasOverview,
   type AnalyticsAccessOverview,
   type AnalyticsAiOverview,
   type AnalyticsMailOverview,
   type AnalyticsPublishOverview,
-  type AnalyticsTaskOverview
+  type AnalyticsTaskOverview,
+  type AnalyticsWordAtlasOverview
 } from "@/api/analytics";
 import AnalyticsChart from "../components/AnalyticsChart.vue";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
@@ -311,6 +313,52 @@ function buildMail(d: AnalyticsMailOverview): DimensionDef[] {
   ];
 }
 
+function buildWordAtlas(d: AnalyticsWordAtlasOverview): DimensionDef[] {
+  const summary = {
+    label: "区间汇总",
+    reviewEventCount: d.reviewEventCount,
+    distinctReviewedCards: d.distinctReviewedCards,
+    reviewedTodayEvents: d.reviewedTodayEvents,
+    reviewedTodayCards: d.reviewedTodayCards,
+    dueTodayCards: d.dueTodayCards,
+    overdueCards: d.overdueCards,
+    totalCards: d.totalCards
+  };
+  return [
+    {
+      key: "date",
+      label: "按日（日统计快照）",
+      time: true,
+      labelOf: r => r.statDate,
+      rows: (d.dailyStats ?? []).map(r => ({
+        ...r,
+        activeMs: r.activeSeconds * 1000
+      })),
+      metrics: [
+        m("newWords", "新学词数"),
+        m("reviews", "复习次数"),
+        m("correct", "正确次数"),
+        m("activeMs", "活跃时长", "duration")
+      ]
+    },
+    {
+      key: "summary",
+      label: "区间与当前快照汇总",
+      labelOf: r => r.label,
+      rows: [summary],
+      metrics: [
+        m("reviewEventCount", "复习事件次数"),
+        m("distinctReviewedCards", "去重词卡数"),
+        m("reviewedTodayEvents", "今日复习事件"),
+        m("reviewedTodayCards", "今日去重词卡"),
+        m("dueTodayCards", "今日到期（当前投影）"),
+        m("overdueCards", "当前积压（当前投影）"),
+        m("totalCards", "词卡总数")
+      ]
+    }
+  ];
+}
+
 interface ModuleDef {
   key: string;
   label: string;
@@ -343,6 +391,12 @@ const MODULES: ModuleDef[] = [
     label: "邮件运营",
     load: getAnalyticsMailOverview,
     build: buildMail
+  },
+  {
+    key: "wordatlas",
+    label: "Word Atlas",
+    load: getAnalyticsWordAtlasOverview,
+    build: buildWordAtlas
   }
 ];
 

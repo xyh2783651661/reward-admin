@@ -570,6 +570,9 @@ const packageTrendOption = computed(() => {
             :has-data="!!task.data.value"
             @retry="task.load"
           />
+          <AnalyticsNote title="口径与不可用说明">
+            当前接口把成功、失败与部分成功分开统计并可下钻失败任务；尚未提供「未获锁」单独计数与按任务的重试历史聚合，页面不推算。
+          </AnalyticsNote>
           <template v-if="task.data.value">
             <LeadStrip>
               <Readout
@@ -791,6 +794,9 @@ const packageTrendOption = computed(() => {
             :has-data="!!content.data.value"
             @retry="content.load"
           />
+          <AnalyticsNote title="不可用口径说明">
+            内容首发/尝试/最终成功三种分母与按作品重试历程：当前接口只提供抓取、视觉分析与来源汇总字段，未提供按作品的首次成功/尝试成功/最终成功分母，页面不推算。
+          </AnalyticsNote>
           <template v-if="content.data.value">
             <LeadStrip>
               <Readout
@@ -1389,6 +1395,10 @@ const packageTrendOption = computed(() => {
             :has-data="!!publish.data.value"
             @retry="publish.load"
           />
+          <AnalyticsNote title="不可用口径说明">
+            按作品的「首发成功 / 尝试成功 /
+            最终成功」三种分母、按作品重试历程与外链核对：当前接口只提供按内容包/平台的上传次数、成功/失败与失败原因，未提供逐次尝试明细，页面不把平台上传成功率当作最终成功率。
+          </AnalyticsNote>
           <template v-if="publish.data.value">
             <LeadStrip>
               <Readout

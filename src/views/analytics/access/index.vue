@@ -6,6 +6,7 @@ import {
   type AnalyticsAccessOverview
 } from "@/api/analytics";
 import AnalyticsChart from "../components/AnalyticsChart.vue";
+import AnalyticsNote from "../components/AnalyticsNote.vue";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
 import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
@@ -425,6 +426,11 @@ function latencyClass(value: number, warn: number, danger: number) {
       :has-data="!!data"
       @retry="load"
     />
+
+    <AnalyticsNote title="不可用口径说明">
+      接口与客户端版本维度：当前访问分析接口按 URI 提供平均/P50/P95/P99
+      耗时与失败率，未提供客户端版本分组字段，页面不展示按版本的接口耗时/失败对比（小程序与管理端的交互事件版本统计见总览「交互事件聚合」）。
+    </AnalyticsNote>
 
     <template v-if="data">
       <LeadStrip>
