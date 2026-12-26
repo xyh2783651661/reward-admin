@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, ref, onActivated } from "vue";
+import { useRouter, useRoute } from "vue-router";
 import {
   getAnalyticsTaskExecution,
   getAnalyticsPublishOverview,
@@ -24,6 +24,7 @@ import Readout from "../components/Readout.vue";
 import LeadStrip from "../components/LeadStrip.vue";
 import FindingsSection from "../components/FindingsSection.vue";
 import type { Finding } from "../components/types";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import {
   PALETTE,
@@ -45,8 +46,16 @@ import {
 defineOptions({ name: "AnalyticsTask" });
 
 const router = useRouter();
-const activeTab = ref("execution");
-const range = ref(30);
+const route = useRoute();
+const activeTab = ref(
+  route.query.tab === "publishing" ? "publishing" : "execution"
+);
+onActivated(() => {
+  if (route.query.range)
+    activeTab.value =
+      route.query.tab === "publishing" ? "publishing" : "execution";
+});
+const range = useAnalyticsRange();
 const scope = computed(() => `近 ${range.value} 天`);
 
 const task = useAnalyticsQuery<AnalyticsTaskOverview>(
@@ -65,6 +74,15 @@ const content = useAnalyticsQuery<AnalyticsContentOverview>(
 const image = useAnalyticsQuery<AnalyticsImageConsumption>(
   () => getAnalyticsImageUsage(90),
   { errorLabel: "加载图片消费数据失败" }
+);
+
+const taskSuccessRate = computed(() =>
+  task.data.value?.totalTasks ? task.data.value.successRate : null
+);
+const publishSuccessRate = computed(() =>
+  publish.data.value?.totalPackages
+    ? publish.data.value.publishSuccessRate
+    : null
 );
 
 const anyLoading = computed(
@@ -473,11 +491,10 @@ const publishInsights = computed<Finding[]>(() => {
   if (!d) return [];
   const list: Finding[] = [];
   if (d.totalPackages > 0 && d.publishSuccessRate < 90) {
-    const top = [...(d.failReasons ?? [])].sort((a, b) => b.count - a.count)[0];
     list.push({
       level: d.publishSuccessRate < 70 ? "critical" : "warning",
       title: "内容包发布成功率偏低",
-      evidence: `${scope.value}发布 ${formatNumber(d.publishedCount)} 个、失败 ${formatNumber(d.failedCount)} 个，成功率 ${formatPercent(d.publishSuccessRate)}（阈值 90% / 70%）${top ? `；最主要失败原因：${top.errorType}（${formatNumber(top.count)} 次）` : ""}`
+      evidence: `${scope.value}发布 ${formatNumber(d.publishedCount)} 个、失败 ${formatNumber(d.failedCount)} 个，成功率 ${formatPercent(d.publishSuccessRate)}（阈值 90% / 70%）`
     });
   }
   for (const p of (d.uploadStats ?? []).filter(
@@ -513,6 +530,18 @@ const publishDonut = computed(() =>
         name: "发布失败",
         value: publish.data.value?.failedCount ?? 0,
         color: SEMANTIC.negative
+      },
+      {
+        name: "其他状态",
+        value: publish.data.value
+          ? Math.max(
+              0,
+              publish.data.value.totalPackages -
+                publish.data.value.publishedCount -
+                publish.data.value.failedCount
+            )
+          : 0,
+        color: SEMANTIC.neutral
       }
     ],
     valueName: "内容包",
@@ -586,8 +615,8 @@ const packageTrendOption = computed(() => {
                 size="lead"
                 label="成功率"
                 kind="percent"
-                :value="task.data.value.successRate"
-                :tone="successRateTone(task.data.value.successRate)"
+                :value="taskSuccessRate"
+                :tone="successRateTone(taskSuccessRate)"
                 :spark="task.data.value.monthlyTrend?.map(i => i.successRate)"
                 :caption="`失败 ${formatNumber(task.data.value.failCount)} 次`"
               />
@@ -1430,8 +1459,8 @@ const packageTrendOption = computed(() => {
                 size="lead"
                 label="发布成功率"
                 kind="percent"
-                :value="publish.data.value.publishSuccessRate"
-                :tone="successRateTone(publish.data.value.publishSuccessRate)"
+                :value="publishSuccessRate"
+                :tone="successRateTone(publishSuccessRate)"
               />
             </LeadStrip>
             <FindingsSection
@@ -1448,7 +1477,7 @@ const packageTrendOption = computed(() => {
                 :empty="!publish.data.value.totalPackages"
               />
               <ChartCard
-                title="失败原因分类"
+                title="上传失败原因分类"
                 :scope="scope"
                 :empty="!publish.data.value.failReasons?.length"
               >

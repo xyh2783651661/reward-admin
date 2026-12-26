@@ -14,14 +14,16 @@ import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
 import FindingList from "../components/FindingList.vue";
 import type { Finding } from "../components/types";
-import RateBar from "../components/RateBar.vue";
+import FailureBreakdown from "../components/FailureBreakdown.vue";
+import { buildOverviewRows, type ModuleRow } from "../utils/overview";
 import Readout from "../components/Readout.vue";
 import Sparkline from "../components/Sparkline.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
 import WordAtlasPanel from "../components/WordAtlasPanel.vue";
 import InteractionEventsPanel from "../components/InteractionEventsPanel.vue";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
-import { useModuleLinks, type ModuleKey } from "../composables/useModuleLinks";
+import { useModuleLinks } from "../composables/useModuleLinks";
 import { PALETTE, SEMANTIC, cartesianOption } from "../utils/chartTheme";
 import {
   FAIL_RATE_WARN,
@@ -34,8 +36,7 @@ import {
   taskFindings
 } from "../utils/findings";
 import {
-  failRateTone,
-  formatDuration,
+  successRateTone,
   formatNumber,
   formatPercent,
   formatText,
@@ -53,9 +54,9 @@ import {
 
 defineOptions({ name: "AnalyticsOverview" });
 
-const range = ref(30);
+const range = useAnalyticsRange();
 const scope = computed(() => `近 ${range.value} 天`);
-const { opener } = useModuleLinks();
+const { opener, explorer } = useModuleLinks(range);
 
 const ai = useAnalyticsQuery(getAnalyticsAiOverview, {
   range,
@@ -88,115 +89,32 @@ const queries = [
 
 const anyLoading = computed(() => queries.some(i => i.q.loading.value));
 const hasAny = computed(() => queries.some(i => i.q.data.value));
-const allFailed = computed(() =>
-  queries.every(i => i.q.error.value && !i.q.data.value)
-);
 const firstError = computed(
   () => queries.find(i => i.q.error.value)?.q.error.value ?? ""
 );
 const failedModules = computed(() =>
   queries.filter(i => i.q.error.value).map(i => i.label)
 );
-const meta = computed(
-  () => access.meta.value ?? ai.meta.value ?? task.meta.value ?? mail.meta.value
-);
 
+const extraRefresh = ref(0);
 function reloadAll() {
+  extraRefresh.value++;
   queries.forEach(i => i.q.load());
 }
 
-// ==================== 模块一览（台账） ====================
-
-interface ModuleRow {
-  key: ModuleKey;
-  label: string;
-  loaded: boolean;
-  volume: number | null;
-  volumeUnit: string;
-  failRate: number | null;
-  volumeSeries: number[];
-  failSeries: Array<number | null>;
+function retryFailed() {
+  queries.filter(i => i.q.error.value).forEach(i => i.q.load());
 }
 
-const rows = computed<ModuleRow[]>(() => {
-  const a = ai.data.value;
-  const ac = access.data.value;
-  const t = task.data.value;
-  const p = publish.data.value;
-  const m = mail.data.value;
-  return [
-    {
-      key: "ai",
-      label: "AI 调用",
-      loaded: !!a,
-      volume: a?.totalCalls ?? null,
-      volumeUnit: "次调用",
-      failRate: a && a.totalCalls > 0 ? a.failRate : null,
-      volumeSeries: a?.monthlyTrend.map(i => i.total) ?? [],
-      failSeries:
-        a?.monthlyTrend.map(i => (i.total > 0 ? i.failRate : null)) ?? []
-    },
-    {
-      key: "access",
-      label: "访问行为",
-      loaded: !!ac,
-      volume: ac?.effectiveRequests ?? null,
-      volumeUnit: "次有效请求",
-      failRate: ac && ac.effectiveRequests > 0 ? ac.failRate : null,
-      volumeSeries: ac?.dailyTrend.map(i => i.effective) ?? [],
-      failSeries: []
-    },
-    {
-      key: "task",
-      label: "任务执行",
-      loaded: !!t,
-      volume: t?.totalTasks ?? null,
-      volumeUnit: "次执行",
-      failRate: t && t.totalTasks > 0 ? 100 - t.successRate : null,
-      volumeSeries: t?.monthlyTrend.map(i => i.total) ?? [],
-      failSeries:
-        t?.monthlyTrend.map(i => (i.total > 0 ? 100 - i.successRate : null)) ??
-        []
-    },
-    {
-      key: "publish",
-      label: "发布链路",
-      loaded: !!p,
-      volume: p?.totalPackages ?? null,
-      volumeUnit: "个内容包",
-      failRate: p && p.totalPackages > 0 ? 100 - p.publishSuccessRate : null,
-      volumeSeries:
-        p?.packageDailyTrend?.map(i => i.published + i.failed) ?? [],
-      failSeries:
-        p?.packageDailyTrend?.map(i =>
-          ratioPercent(i.failed, i.published + i.failed)
-        ) ?? []
-    },
-    {
-      key: "mail",
-      label: "邮件运营",
-      loaded: !!m,
-      volume: m?.totalSent ?? null,
-      volumeUnit: "封邮件",
-      failRate: m && m.totalSent > 0 ? 100 - m.successRate : null,
-      volumeSeries: m?.monthlyTrend.map(i => i.total) ?? [],
-      failSeries: m?.monthlyTrend.map(i => ratioPercent(i.fail, i.total)) ?? []
-    }
-  ];
-});
-
-function rowTone(row: ModuleRow): Tone {
-  if (row.failRate === null || (row.volume ?? 0) < MIN_SAMPLE_DEFAULT)
-    return "neutral";
-  return failRateTone(row.failRate);
-}
-
-function failTrendText(row: ModuleRow) {
-  const cmp = compareHalves(row.failSeries);
-  if (!cmp) return "";
-  const sign = cmp.diff > 0 ? "+" : "";
-  return `${formatPercent(cmp.first)} → ${formatPercent(cmp.second)}（${sign}${cmp.diff.toFixed(1)} 个百分点）`;
-}
+const rows = computed(() =>
+  buildOverviewRows({
+    ai: ai.data.value,
+    access: access.data.value,
+    task: task.data.value,
+    publish: publish.data.value,
+    mail: mail.data.value
+  })
+);
 
 // ==================== 一句话结论 ====================
 
@@ -206,13 +124,28 @@ const assessed = computed(() =>
   )
 );
 const attention = computed(() =>
-  assessed.value.filter(r => (r.failRate as number) > FAIL_RATE_WARN)
+  assessed.value
+    .filter(r => (r.failRate ?? 0) > FAIL_RATE_WARN)
+    .sort((a, b) => (b.failRate ?? 0) - (a.failRate ?? 0))
+);
+const selectedKey = ref<ModuleRow["key"]>();
+const selected = computed(() => {
+  const available = rows.value.filter(r => r.loaded);
+  return (
+    available.find(r => r.key === selectedKey.value) ??
+    attention.value[0] ??
+    available.sort((a, b) => (b.failCount ?? 0) - (a.failCount ?? 0))[0]
+  );
+});
+const selectedMeta = computed(
+  () => queries.find(i => i.key === selected.value?.key)?.q.meta.value ?? null
 );
 const insufficient = computed(() =>
   rows.value.filter(r => r.loaded && !assessed.value.some(a => a.key === r.key))
 );
 
 const headline = computed(() => {
+  if (anyLoading.value) return "正在汇总各模块数据…";
   if (!assessed.value.length) return "当前周期内可判断的数据不足";
   if (attention.value.length)
     return `${attention.value.map(r => r.label).join("、")}的失败率超过 ${FAIL_RATE_WARN}%`;
@@ -220,35 +153,42 @@ const headline = computed(() => {
 });
 
 const headlineDetail = computed(() => {
+  if (anyLoading.value) return "";
   const parts: string[] = [];
   const worst = [...assessed.value].sort(
     (a, b) => (b.failRate as number) - (a.failRate as number)
   )[0];
   if (worst)
     parts.push(
-      `失败率最高的是${worst.label}，为 ${formatPercent(worst.failRate)}（${formatNumber(worst.volume)} ${worst.volumeUnit}）`
+      `失败率最高的是${worst.label}，为 ${formatPercent(worst.failRate, 2)}（${formatNumber(worst.volume)} ${worst.volumeUnit}中有 ${formatNumber(worst.failCount)} 次失败）`
     );
   if (insufficient.value.length)
     parts.push(
       `${insufficient.value.map(r => r.label).join("、")}样本不足 ${MIN_SAMPLE_DEFAULT} 或无数据，未纳入判断`
     );
-  return parts.join("；");
+  return parts.join("。");
 });
 
-const leadTone = computed<"warning" | "ok">(() =>
-  attention.value.length ? "warning" : "ok"
-);
+const leadTone = computed(() => {
+  if (anyLoading.value || !assessed.value.length) return "neutral";
+  if (attention.value.length) return "warning";
+  return failedModules.value.length ? "neutral" : "ok";
+});
 
 // ==================== 主读数 ====================
 
+const aiSuccessRate = computed(() =>
+  ai.data.value?.totalCalls ? ai.data.value.successRate : null
+);
+const taskSuccessRate = computed(() =>
+  task.data.value?.totalTasks ? task.data.value.successRate : null
+);
 const effectiveSpark = computed(
   () => access.data.value?.dailyTrend.map(i => i.effective) ?? []
 );
 const aiSuccessSpark = computed(
   () =>
-    ai.data.value?.monthlyTrend.map(i =>
-      i.total > 0 ? 100 - i.failRate : null
-    ) ?? []
+    ai.data.value?.monthlyTrend.map(i => ratioPercent(i.success, i.total)) ?? []
 );
 const taskSuccessSpark = computed(
   () =>
@@ -361,8 +301,7 @@ interface TrendDef {
   module: string;
   label: string;
   kind: "count" | "rate" | "duration" | "tokens";
-  /** up：上升是坏事（失败率、耗时）；none：不做好坏判断 */
-  badWhen: "up" | "none";
+  badWhen: "up" | "down" | "none";
   values: Array<number | null>;
   volumes?: number[];
 }
@@ -385,7 +324,7 @@ const trendDefs = computed<TrendDef[]>(() => {
         label: "失败率",
         kind: "rate",
         badWhen: "up",
-        values: v.map(i => (i.total > 0 ? i.failRate : null)),
+        values: v.map(i => ratioPercent(i.fail, i.total)),
         volumes: v.map(i => i.total)
       },
       {
@@ -426,10 +365,10 @@ const trendDefs = computed<TrendDef[]>(() => {
       },
       {
         module: "任务执行",
-        label: "失败率",
+        label: "成功率",
         kind: "rate",
-        badWhen: "up",
-        values: v.map(i => (i.total > 0 ? 100 - i.successRate : null)),
+        badWhen: "down",
+        values: v.map(i => ratioPercent(i.success, i.total)),
         volumes: v.map(i => i.total)
       },
       {
@@ -446,14 +385,14 @@ const trendDefs = computed<TrendDef[]>(() => {
     defs.push(
       {
         module: "发布链路",
-        label: "内容包数量",
+        label: "已发布与失败合计",
         kind: "count",
         badWhen: "none",
         values: p.map(i => i.published + i.failed)
       },
       {
         module: "发布链路",
-        label: "失败率",
+        label: "已出结果的失败率",
         kind: "rate",
         badWhen: "up",
         values: p.map(i => ratioPercent(i.failed, i.published + i.failed)),
@@ -482,6 +421,19 @@ const trendDefs = computed<TrendDef[]>(() => {
   return defs;
 });
 
+const selectedTrend = computed(() => {
+  const trend = trendDefs.value.find(
+    t => t.kind === "rate" && t.module === selected.value?.label
+  );
+  return (
+    trend && {
+      label: trend.label,
+      values: trend.values,
+      comparison: compareHalves(trend.values, trend.volumes)
+    }
+  );
+});
+
 const REL_THRESHOLD = 25;
 const PP_THRESHOLD = 5;
 const MIN_POINT_VOLUME = 5;
@@ -498,12 +450,18 @@ const changes = computed(() => {
     values: Array<number | null>;
   }> = [];
   for (const def of trendDefs.value) {
-    const cmp = compareHalves(def.values);
+    const cmp = compareHalves(def.values, def.volumes);
     if (!cmp) continue;
     let score: number;
     let delta: string;
     if (def.kind === "rate") {
-      if ((mean(def.volumes ?? []) ?? 0) < MIN_POINT_VOLUME) continue;
+      const volumes = def.volumes ?? [];
+      const mid = Math.floor(volumes.length / 2);
+      if (
+        (mean(volumes.slice(0, mid)) ?? 0) < MIN_POINT_VOLUME ||
+        (mean(volumes.slice(-mid)) ?? 0) < MIN_POINT_VOLUME
+      )
+        continue;
       if (Math.abs(cmp.diff) < PP_THRESHOLD) continue;
       score = Math.abs(cmp.diff) / PP_THRESHOLD;
       delta = `${cmp.diff > 0 ? "+" : ""}${cmp.diff.toFixed(1)} 个百分点`;
@@ -524,7 +482,7 @@ const changes = computed(() => {
     const tone: Tone =
       def.badWhen === "none"
         ? "neutral"
-        : cmp.diff > 0
+        : cmp.diff > 0 === (def.badWhen === "up")
           ? "negative"
           : "positive";
     list.push({
@@ -573,15 +531,15 @@ const findingRules = Object.values(FINDING_RULES).join("；");
     <AnalyticsPageHeader
       v-model:range="range"
       title="数据分析总览"
-      description="先看整体是否健康，再看近期变化与需要处理的事项，最后进入专题页下钻"
+      description="查看各模块的失败率、失败来源和近期变化"
       :loading="anyLoading"
       @refresh="reloadAll"
     />
-    <StatsMetaLine :meta="meta" />
+    <StatsMetaLine :meta="selectedMeta" :source="selected?.label" />
 
     <AnalyticsState
       :loading="anyLoading"
-      :error="allFailed ? firstError : ''"
+      :error="firstError"
       :has-data="hasAny"
       @retry="reloadAll"
     />
@@ -594,7 +552,7 @@ const findingRules = Object.values(FINDING_RULES).join("；");
         :closable="false"
         :title="`以下模块加载失败，总览未包含其数据：${failedModules.join('、')}`"
       >
-        <el-button size="small" @click="reloadAll">重新加载</el-button>
+        <el-button size="small" @click="retryFailed">重试失败模块</el-button>
       </el-alert>
 
       <!-- 结论带：一句话判断 + 三个最关键读数 -->
@@ -625,8 +583,8 @@ const findingRules = Object.values(FINDING_RULES).join("；");
             size="lead"
             label="AI 调用成功率"
             kind="percent"
-            :value="ai.data.value?.successRate"
-            :tone="failRateTone(ai.data.value?.failRate)"
+            :value="aiSuccessRate"
+            :tone="successRateTone(aiSuccessRate)"
             :spark="aiSuccessSpark"
             :caption="
               ai.data.value
@@ -638,17 +596,30 @@ const findingRules = Object.values(FINDING_RULES).join("；");
             size="lead"
             label="任务成功率"
             kind="percent"
-            :value="task.data.value?.successRate"
-            :tone="failRateTone(100 - (task.data.value?.successRate ?? 100))"
+            :value="taskSuccessRate"
+            :tone="successRateTone(taskSuccessRate)"
             :spark="taskSuccessSpark"
             :caption="
               task.data.value
-                ? `${formatNumber(task.data.value.totalTasks)} 次执行 · 平均 ${formatDuration(task.data.value.avgCostMs)}`
+                ? `${formatNumber(task.data.value.totalTasks)} 次执行 · 部分成功 ${formatNumber(task.data.value.partialCount)} 次`
                 : ''
             "
           />
         </div>
       </section>
+
+      <FailureBreakdown
+        v-if="selected"
+        :selected="selected"
+        :trend="selectedTrend"
+        :rows="rows"
+        :range="range"
+        :meta="selectedMeta"
+        :loading="anyLoading"
+        :open-topic="opener(selected.key)"
+        :explore="explorer(selected.key)"
+        @select="selectedKey = $event"
+      />
 
       <!-- 主趋势 -->
       <section
@@ -678,78 +649,6 @@ const findingRules = Object.values(FINDING_RULES).join("；");
         </div>
       </section>
 
-      <!-- 模块台账 -->
-      <section class="block" aria-label="各模块一览">
-        <header class="block__head">
-          <h2>各模块一览</h2>
-          <span
-            >各模块使用自己的时间轴与量纲，趋势线只比较各自的起伏，不跨模块比较高低</span
-          >
-        </header>
-        <div class="ledger" role="table">
-          <div class="ledger__row ledger__row--head" role="row">
-            <span role="columnheader">模块</span>
-            <span role="columnheader">周期量级</span>
-            <span role="columnheader">量级走势</span>
-            <span role="columnheader">失败率</span>
-            <span role="columnheader">失败率走势（前半段 → 后半段）</span>
-            <span role="columnheader" />
-          </div>
-          <div
-            v-for="row in rows"
-            :key="row.key"
-            class="ledger__row"
-            role="row"
-          >
-            <strong role="cell">{{ row.label }}</strong>
-            <span role="cell" class="ledger__volume">
-              <template v-if="row.volume !== null">
-                <b>{{ formatNumber(row.volume) }}</b>
-                <small>{{ row.volumeUnit }}</small>
-              </template>
-              <small v-else>{{ row.loaded ? "无数据" : "加载失败" }}</small>
-            </span>
-            <span role="cell">
-              <Sparkline
-                :values="row.volumeSeries"
-                :label="`${row.label}量级走势`"
-              />
-            </span>
-            <span role="cell">
-              <RateBar
-                v-if="row.failRate !== null"
-                :value="row.failRate"
-                :tone="rowTone(row)"
-              />
-              <small v-else class="ledger__muted">—</small>
-            </span>
-            <span role="cell" class="ledger__trend">
-              <template v-if="row.failSeries.length">
-                <Sparkline
-                  :values="row.failSeries"
-                  :tone="rowTone(row)"
-                  :label="`${row.label}失败率走势`"
-                />
-                <small>{{ failTrendText(row) || "数据点不足" }}</small>
-              </template>
-              <small v-else class="ledger__muted">接口未提供按日失败率</small>
-            </span>
-            <span role="cell">
-              <el-button
-                v-if="opener(row.key)"
-                size="small"
-                text
-                type="primary"
-                @click="opener(row.key)?.()"
-              >
-                查看专题
-                <IconifyIconOnline icon="ri:arrow-right-s-line" />
-              </el-button>
-            </span>
-          </div>
-        </div>
-      </section>
-
       <!-- 变化 + 关注 -->
       <div class="split">
         <section class="block" aria-label="近期重要变化">
@@ -776,10 +675,11 @@ const findingRules = Object.values(FINDING_RULES).join("；");
           </ul>
           <p v-else class="muted">所选周期内没有变化幅度达到阈值的指标。</p>
           <p class="rule">
-            规则：把周期内的趋势点按时间平分为前后两段并比较均值；量类指标变化 ≥
-            {{ REL_THRESHOLD }}%、比率类指标变化 ≥
-            {{ PP_THRESHOLD }} 个百分点才会列出， 比率类还要求每个点平均样本 ≥
-            {{ MIN_POINT_VOLUME }}。
+            至少 4
+            个趋势点才比较前后两段，奇数个点略过中点。量和耗时的均值变化达到
+            {{ REL_THRESHOLD }}% 时列出。比率按样本量加权，变化达到
+            {{ PP_THRESHOLD }} 个百分点且前后两段每个点的平均样本量都至少为
+            {{ MIN_POINT_VOLUME }} 时列出。
           </p>
         </section>
 
@@ -809,8 +709,8 @@ const findingRules = Object.values(FINDING_RULES).join("；");
         未提供上述明细字段，页面不展示估算值；待接口提供后再开放。
       </AnalyticsNote>
     </section>
-    <WordAtlasPanel :range="range" />
-    <InteractionEventsPanel :range="range" />
+    <WordAtlasPanel :key="`atlas-${extraRefresh}`" :range="range" />
+    <InteractionEventsPanel :key="`events-${extraRefresh}`" :range="range" />
   </AnalyticsPage>
 </template>
 
@@ -823,6 +723,10 @@ const findingRules = Object.values(FINDING_RULES).join("；");
   background: var(--el-fill-color-lighter);
   border-left: 4px solid var(--el-color-success);
   border-radius: var(--ra-radius-lg);
+
+  &.is-neutral {
+    border-left-color: var(--el-text-color-placeholder);
+  }
 
   &.is-warning {
     border-left-color: var(--el-color-warning);
@@ -863,7 +767,7 @@ const findingRules = Object.values(FINDING_RULES).join("；");
   align-items: start;
 
   > * {
-    padding: 0 var(--ra-space-lg);
+    padding: 0 var(--ra-space-md);
     border-left: 1px solid var(--el-border-color-lighter);
   }
 }
@@ -925,50 +829,6 @@ const findingRules = Object.values(FINDING_RULES).join("；");
     line-height: 1.5;
     color: var(--el-text-color-secondary);
   }
-}
-
-.ledger__row {
-  display: grid;
-  grid-template-columns:
-    96px minmax(150px, 1.2fr) 110px minmax(150px, 1fr) minmax(220px, 1.6fr)
-    96px;
-  gap: var(--ra-space-md);
-  align-items: center;
-  min-height: 52px;
-  border-bottom: 1px solid var(--el-border-color-extra-light);
-
-  &--head {
-    min-height: 32px;
-    font-size: var(--ra-font-xs);
-    color: var(--el-text-color-secondary);
-    border-bottom-color: var(--el-border-color-lighter);
-  }
-}
-
-.ledger__volume {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-
-  b {
-    font-size: var(--ra-font-lg);
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-}
-
-.ledger__trend {
-  display: flex;
-  gap: var(--ra-space-sm);
-  align-items: center;
-  min-width: 0;
-}
-
-.ledger small,
-.ledger__muted {
-  font-size: var(--ra-font-xs);
-  color: var(--el-text-color-secondary);
 }
 
 .split {
@@ -1043,7 +903,7 @@ const findingRules = Object.values(FINDING_RULES).join("；");
   color: var(--el-text-color-secondary);
 }
 
-@media (width <= 1200px) {
+@container analytics (width <= 1120px) {
   .lead,
   .split,
   .hero {
@@ -1056,17 +916,14 @@ const findingRules = Object.values(FINDING_RULES).join("；");
     border-top: 1px solid var(--el-border-color-lighter);
     border-left: 0;
   }
-
-  .ledger {
-    overflow-x: auto;
-  }
-
-  .ledger__row {
-    min-width: 860px;
-  }
 }
 
-@media (width <= 720px) {
+@container analytics (width <= 660px) {
+  .lead {
+    gap: var(--ra-space-md);
+    padding: var(--ra-space-md);
+  }
+
   .lead__figures {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--ra-space-lg);

@@ -100,15 +100,18 @@ const parts = computed(() => formatParts(props.value, props.kind));
 
 .readout__foot {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ra-space-xs);
   align-items: center;
   min-height: 24px;
 }
 
 .readout__caption {
+  flex: 1 1 120px;
   font-size: var(--ra-font-xs);
   line-height: 1.5;
   color: var(--el-text-color-secondary);
+  overflow-wrap: anywhere;
 }
 
 .size-lead .readout__main {

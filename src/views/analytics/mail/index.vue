@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 import {
   getAnalyticsMailOverview,
@@ -18,6 +18,7 @@ import FindingsSection from "../components/FindingsSection.vue";
 import LeadStrip from "../components/LeadStrip.vue";
 import Readout from "../components/Readout.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import { SEMANTIC, cartesianOption, rankingOption } from "../utils/chartTheme";
 import {
@@ -26,7 +27,12 @@ import {
   formatPercent,
   successRateTone
 } from "../utils/format";
-import { compareHalves, peakIndex, troughIndex } from "../utils/series";
+import {
+  compareHalves,
+  peakIndex,
+  troughIndex,
+  ratioPercent
+} from "../utils/series";
 
 defineOptions({ name: "AnalyticsMail" });
 
@@ -35,8 +41,9 @@ const FAIL_RATE_CRITICAL = 20;
 const REASON_CONCENTRATION = 50;
 
 const router = useRouter();
-const range = ref(90);
+const range = useAnalyticsRange(90);
 const rangeOptions = [
+  { label: "近 7 天", value: 7 },
   { label: "近 30 天", value: 30 },
   { label: "近 90 天", value: 90 },
   { label: "近 180 天", value: 180 }
@@ -111,7 +118,7 @@ const trendFacts = computed<Fact[]>(() => {
       value: t[pk].month,
       hint: `${formatNumber(t[pk].total)} 封`
     });
-  const rates = t.map(i => (i.total > 0 ? i.successRate : null));
+  const rates = t.map(i => ratioPercent(i.success, i.total));
   const low = troughIndex(rates);
   if (low >= 0)
     facts.push({
@@ -119,7 +126,10 @@ const trendFacts = computed<Fact[]>(() => {
       value: formatPercent(t[low].successRate),
       hint: `${t[low].month}，失败 ${formatNumber(t[low].fail)} / ${formatNumber(t[low].total)} 封`
     });
-  const cmp = compareHalves(rates);
+  const cmp = compareHalves(
+    rates,
+    t.map(i => i.total)
+  );
   if (cmp)
     facts.push({
       label: "成功率前后半段对比",
@@ -168,6 +178,12 @@ const trendOption = computed(() => {
         color: SEMANTIC.negative
       },
       {
+        name: "其他状态",
+        stack: "mail",
+        data: t.map(i => Math.max(0, i.total - i.success - i.fail)),
+        color: SEMANTIC.neutral
+      },
+      {
         name: "成功率",
         type: "line",
         rightAxis: true,
@@ -180,6 +196,7 @@ const trendOption = computed(() => {
     tooltipFormatters: {
       成功: v => `${formatNumber(v)} 封`,
       失败: v => `${formatNumber(v)} 封`,
+      其他状态: v => `${formatNumber(v)} 封`,
       成功率: v => formatPercent(v)
     }
   });
@@ -248,8 +265,8 @@ const failReasonOption = computed(() =>
           size="lead"
           label="成功率"
           kind="percent"
-          :value="data.successRate"
-          :tone="successRateTone(data.successRate)"
+          :value="data.totalSent ? data.successRate : null"
+          :tone="successRateTone(data.totalSent ? data.successRate : null)"
           :spark="lead.successSpark"
           :caption="`成功 ${formatNumber(data.successCount)} 封`"
         />
@@ -270,7 +287,7 @@ const failReasonOption = computed(() =>
           <FactList :items="trendFacts" />
         </template>
         <p class="chart-note">
-          按月统计：成功与失败堆叠为发送总量，折线为成功率
+          按月展示成功、失败和其他状态的邮件数量，折线为成功率
         </p>
         <AnalyticsChart
           v-if="trend.length"
@@ -311,7 +328,7 @@ const failReasonOption = computed(() =>
         </div>
       </Chapter>
 
-      <Chapter index="03" question="明细：完整失败原因">
+      <Chapter index="03" question="失败原因明细（前 10 项）">
         <DataTable
           :data="data.failReasons"
           clickable

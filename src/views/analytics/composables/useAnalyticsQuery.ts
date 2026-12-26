@@ -1,4 +1,11 @@
-import { onMounted, ref, shallowRef, watch, type Ref } from "vue";
+import {
+  onScopeDispose,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+  type Ref
+} from "vue";
 import type { StatsMeta } from "@/api/analytics";
 import { getErrorMessage } from "@/utils/error";
 import { message } from "@/utils/message";
@@ -25,6 +32,11 @@ export function useAnalyticsQuery<T>(fetcher: Fetcher<T>, options: Options) {
   const error = ref("");
   let requestId = 0;
 
+  function clear() {
+    data.value = null;
+    meta.value = null;
+  }
+
   async function load() {
     const id = ++requestId;
     loading.value = true;
@@ -36,6 +48,7 @@ export function useAnalyticsQuery<T>(fetcher: Fetcher<T>, options: Options) {
       meta.value = res.data?.meta ?? null;
     } catch (e) {
       if (id !== requestId) return;
+      clear();
       error.value = getErrorMessage(e, options.errorLabel);
       message(error.value, { type: "error" });
     } finally {
@@ -43,7 +56,14 @@ export function useAnalyticsQuery<T>(fetcher: Fetcher<T>, options: Options) {
     }
   }
 
-  if (options.range) watch(options.range, load);
+  if (options.range)
+    watch(options.range, () => {
+      clear();
+      void load();
+    });
+  onScopeDispose(() => {
+    requestId++;
+  });
   onMounted(load);
 
   return { data, meta, loading, error, load };

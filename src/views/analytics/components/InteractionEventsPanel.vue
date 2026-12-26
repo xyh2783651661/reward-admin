@@ -19,6 +19,7 @@ let requestId = 0;
 
 async function load() {
   const id = ++requestId;
+  data.value = null;
   loading.value = true;
   error.value = "";
   try {

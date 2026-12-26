@@ -51,15 +51,31 @@ export interface HalfComparison {
 
 /**
  * 将序列按时间平分为前后两段，比较各段均值。
- * 少于 4 个点时不具备对比意义，返回 null。
+ * 奇数点跳过中点。比率按各点样本量加权，空段不参与对比。
  */
 export function compareHalves(
-  values: Array<number | null | undefined>
+  values: Array<number | null | undefined>,
+  weights?: number[]
 ): HalfComparison | null {
-  if (values.length < 4) return null;
+  if (values.length < 4 || (weights && weights.length !== values.length))
+    return null;
   const mid = Math.floor(values.length / 2);
-  const first = mean(values.slice(0, mid));
-  const second = mean(values.slice(values.length - mid));
+  function segment(start: number) {
+    if (!weights) return mean(values.slice(start, start + mid));
+    let weighted = 0;
+    let samples = 0;
+    for (let i = start; i < start + mid; i++) {
+      const v = values[i];
+      const w = weights[i];
+      if (v == null || !Number.isFinite(v) || !Number.isFinite(w) || w <= 0)
+        continue;
+      weighted += v * w;
+      samples += w;
+    }
+    return samples > 0 ? weighted / samples : null;
+  }
+  const first = segment(0);
+  const second = segment(values.length - mid);
   if (first === null || second === null) return null;
   return {
     first,

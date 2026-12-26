@@ -21,6 +21,8 @@ import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
 import DataTable from "../components/DataTable.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
+import { downloadCsv } from "../utils/csv";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import { PALETTE, cartesianOption, rankingOption } from "../utils/chartTheme";
 import {
@@ -81,7 +83,7 @@ function buildAi(d: AnalyticsAiOverview): DimensionDef[] {
       label: "按月份",
       time: true,
       labelOf: r => r.month,
-      rows: d.monthlyTrend,
+      rows: withRate(d.monthlyTrend, "fail", "total"),
       metrics: [
         m("total", "调用次数"),
         m("success", "成功次数"),
@@ -97,7 +99,7 @@ function buildAi(d: AnalyticsAiOverview): DimensionDef[] {
       key: "model",
       label: "按模型",
       labelOf: r => r.model,
-      rows: d.modelStats,
+      rows: withRate(d.modelStats, "fail", "total"),
       sampleKey: "total",
       metrics: [
         m("total", "调用次数"),
@@ -155,7 +157,7 @@ function buildAccess(d: AnalyticsAccessOverview): DimensionDef[] {
       key: "failUri",
       label: "按接口（失败）",
       labelOf: r => r.uri,
-      rows: d.failApis,
+      rows: withRate(d.failApis, "failCount", "total"),
       sampleKey: "total",
       metrics: [
         m("total", "请求次数"),
@@ -203,13 +205,14 @@ function buildTask(d: AnalyticsTaskOverview): DimensionDef[] {
       labelOf: r => r.month,
       rows: d.monthlyTrend.map(r => ({
         ...r,
-        failRate: r.total > 0 ? 100 - r.successRate : null
+        successRate: ratioPercent(r.success, r.total),
+        nonSuccessRate: ratioPercent(r.total - r.success, r.total)
       })),
       metrics: [
         m("total", "执行次数"),
         m("success", "成功次数"),
         m("successRate", "成功率", "percent"),
-        m("failRate", "失败率（含部分成功）", "percent"),
+        m("nonSuccessRate", "非成功占比（含部分成功）", "percent"),
         m("avgCostMs", "平均耗时", "duration")
       ]
     },
@@ -246,10 +249,10 @@ function buildPublish(d: AnalyticsPublishOverview): DimensionDef[] {
       labelOf: r => r.date,
       rows: daily,
       metrics: [
-        m("total", "内容包数量"),
+        m("total", "已发布与失败合计"),
         m("published", "发布成功"),
         m("failed", "发布失败"),
-        m("failRate", "失败率", "percent")
+        m("failRate", "已出结果的失败率", "percent")
       ]
     },
     {
@@ -269,7 +272,7 @@ function buildPublish(d: AnalyticsPublishOverview): DimensionDef[] {
     },
     {
       key: "reason",
-      label: "按失败原因",
+      label: "按上传失败原因",
       labelOf: r => r.errorType,
       rows: d.failReasons,
       metrics: [
@@ -287,7 +290,10 @@ function buildMail(d: AnalyticsMailOverview): DimensionDef[] {
       label: "按月份",
       time: true,
       labelOf: r => r.month,
-      rows: withRate(d.monthlyTrend, "fail", "total"),
+      rows: withRate(d.monthlyTrend, "fail", "total").map(r => ({
+        ...r,
+        successRate: ratioPercent(r.success, r.total)
+      })),
       metrics: [
         m("total", "发送量"),
         m("success", "成功"),
@@ -306,7 +312,7 @@ function buildMail(d: AnalyticsMailOverview): DimensionDef[] {
     {
       key: "reason",
       label: "按失败原因",
-      labelOf: r => r.reason,
+      labelOf: r => r.reason || "未记录",
       rows: d.failReasons,
       metrics: [m("count", "出现次数")]
     }
@@ -403,12 +409,13 @@ const MODULES: ModuleDef[] = [
 // ==================== 状态 ====================
 
 const route = useRoute();
+const initialPath = route.fullPath;
 const router = useRouter();
 
 const queryString = (key: string) =>
   typeof route.query[key] === "string" ? (route.query[key] as string) : "";
 
-const range = ref(30);
+const range = useAnalyticsRange();
 const moduleKey = ref(
   MODULES.some(i => i.key === queryString("module"))
     ? queryString("module")
@@ -419,7 +426,10 @@ const metricKey = ref(queryString("metric"));
 const overlayKey = ref("");
 const sortDir = ref<"desc" | "asc">("desc");
 const topN = ref(10);
-const minSample = ref(10);
+const sampleQuery = Number(queryString("minSample"));
+const hasSampleQuery =
+  Number.isInteger(sampleQuery) && sampleQuery >= 1 && sampleQuery <= 1000;
+const minSample = ref(hasSampleQuery ? sampleQuery : 10);
 const showCompare = ref(true);
 
 const currentModule = computed(
@@ -471,8 +481,11 @@ const overlay = computed(() =>
 );
 
 watch([moduleKey, dimKey, metricKey], () => {
+  if (route.fullPath !== initialPath || !dim.value || !metric.value) return;
   const next = {
     ...route.query,
+    range: String(range.value),
+    ...(hasSampleQuery ? { minSample: String(minSample.value) } : {}),
     module: moduleKey.value,
     dim: dimKey.value,
     metric: metricKey.value
@@ -493,7 +506,7 @@ const view = computed(() => {
   if (d.time) return { rows: d.rows, excluded: 0 };
   let rows = d.rows;
   let excluded = 0;
-  if (mt.kind === "percent" && d.sampleKey) {
+  if (showSampleFilter.value && d.sampleKey) {
     const key = d.sampleKey;
     const kept = rows.filter(r => (r[key] ?? 0) >= minSample.value);
     excluded = rows.length - kept.length;
@@ -512,7 +525,9 @@ const showSampleFilter = computed(
     !!dim.value &&
     !dim.value.time &&
     !!dim.value.sampleKey &&
-    metric.value?.kind === "percent"
+    (metric.value?.kind === "percent" ||
+      (hasSampleQuery &&
+        ["fail", "failed", "failCount"].includes(metric.value?.key ?? "")))
 );
 
 // ==================== 图表 ====================
@@ -578,7 +593,10 @@ const chartOption = computed(() => {
     tooltipFormatters
   });
 
-  const cmp = compareHalves(rows.map(r => r[mt.key]));
+  const cmp = compareHalves(
+    rows.map(r => r[mt.key]),
+    mt.kind === "percent" ? rows.map(r => r.total) : undefined
+  );
   if (showCompare.value && cmp) {
     const half = Math.floor(rows.length / 2);
     const lineStyle = { type: "dashed", color: "@text-secondary", width: 1 };
@@ -636,7 +654,10 @@ const facts = computed<string[]>(() => {
       out.push(
         `${mt.label}最高为 ${fmt(values[pk], mt.kind)}，出现在 ${d.labelOf(rows[pk])}`
       );
-    const cmp = compareHalves(values);
+    const cmp = compareHalves(
+      values,
+      mt.kind === "percent" ? rows.map(r => r.total) : undefined
+    );
     if (cmp) {
       const change =
         mt.kind === "percent"
@@ -647,7 +668,7 @@ const facts = computed<string[]>(() => {
       out.push(
         `前半段均值 ${fmt(cmp.first, mt.kind)}，后半段均值 ${fmt(cmp.second, mt.kind)}${change ? `（${change}）` : ""}`
       );
-    } else out.push("数据点少于 4 个，不做前后半段对比");
+    } else out.push("数据点或有效样本不足，不做前后半段对比");
     const avg = mean(values);
     if (avg !== null && mt.kind !== "percent")
       out.push(`区间均值 ${fmt(avg, mt.kind)}，共 ${rows.length} 个数据点`);
@@ -681,20 +702,13 @@ function exportCsv() {
   const d = dim.value;
   if (!d) return;
   const header = [d.label.replace("按", ""), ...d.metrics.map(i => i.label)];
-  const lines = view.value.rows.map(r =>
-    [d.labelOf(r), ...d.metrics.map(i => r[i.key] ?? "")]
-      .map(v => `"${String(v).replace(/"/g, '""')}"`)
-      .join(",")
-  );
-  const blob = new Blob(["\ufeff" + [header.join(","), ...lines].join("\n")], {
-    type: "text/csv;charset=utf-8"
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `analytics-${moduleKey.value}-${dim.value?.key}-${range.value}d.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv(`analytics-${moduleKey.value}-${d.key}-${range.value}d.csv`, [
+    header,
+    ...view.value.rows.map(r => [
+      d.labelOf(r),
+      ...d.metrics.map(i => r[i.key] ?? "")
+    ])
+  ]);
 }
 
 const questionText = computed(() =>
@@ -777,7 +791,7 @@ const questionText = computed(() =>
               以折线绘制在右轴，用于观察两个指标是否同步变化
             </p>
             <el-checkbox v-model="showCompare" class="rail__check">
-              标注前后半段均值
+              标注前后半段均值（比率按样本量加权）
             </el-checkbox>
           </section>
 
@@ -808,9 +822,7 @@ const questionText = computed(() =>
                 size="small"
                 aria-label="最小样本量"
               />
-              <p class="rail__hint">
-                比率类指标会排除样本量低于该值的项，避免小样本占据榜首
-              </p>
+              <p class="rail__hint">仅显示样本量达到该值的分组</p>
             </section>
           </template>
         </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 import {
   getAnalyticsAccessOverview,
@@ -18,6 +18,7 @@ import FindingsSection from "../components/FindingsSection.vue";
 import LeadStrip from "../components/LeadStrip.vue";
 import Readout from "../components/Readout.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import {
   SEMANTIC,
@@ -43,7 +44,7 @@ const API_FAIL_CRITICAL = 50;
 const P95_WARN_MS = 1000;
 
 const router = useRouter();
-const range = ref(30);
+const range = useAnalyticsRange();
 const scope = computed(() => `近 ${range.value} 天`);
 
 const { data, meta, loading, error, load } =
@@ -458,8 +459,8 @@ function latencyClass(value: number, warn: number, danger: number) {
           size="lead"
           label="失败率"
           kind="percent"
-          :value="data.failRate"
-          :tone="failRateTone(data.failRate)"
+          :value="data.effectiveRequests ? data.failRate : null"
+          :tone="failRateTone(data.effectiveRequests ? data.failRate : null)"
           :caption="`失败 ${formatNumber(data.failCount)} 次`"
         />
       </LeadStrip>

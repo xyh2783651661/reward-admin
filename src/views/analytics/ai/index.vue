@@ -19,6 +19,7 @@ import LeadStrip from "../components/LeadStrip.vue";
 import RateBar from "../components/RateBar.vue";
 import Readout from "../components/Readout.vue";
 import StatsMetaLine from "../components/StatsMetaLine.vue";
+import { useAnalyticsRange } from "../composables/useAnalyticsRange";
 import { useAnalyticsQuery } from "../composables/useAnalyticsQuery";
 import {
   PALETTE,
@@ -48,7 +49,7 @@ import { compareHalves, peakIndex, ratioPercent } from "../utils/series";
 defineOptions({ name: "AnalyticsAi" });
 
 const router = useRouter();
-const range = ref(30);
+const range = useAnalyticsRange();
 const scope = computed(() => `近 ${range.value} 天`);
 
 const { data, meta, loading, error, load } =
@@ -296,7 +297,10 @@ const trendFacts = computed(() => {
       value: formatPercent(t[worst].failRate),
       hint: `${t[worst].month}，${formatNumber(t[worst].fail)} / ${formatNumber(t[worst].total)} 次`
     });
-  const cmp = compareHalves(t.map(i => (i.total > 0 ? i.failRate : null)));
+  const cmp = compareHalves(
+    t.map(i => ratioPercent(i.fail, i.total)),
+    t.map(i => i.total)
+  );
   if (cmp)
     facts.push({
       label: "失败率前后半段",
@@ -465,7 +469,7 @@ const lead = computed(() => {
   if (!d) return null;
   return {
     failTone: failRateTone(d.failRate),
-    successSpark: trend.value.map(i => (i.total > 0 ? 100 - i.failRate : null)),
+    successSpark: trend.value.map(i => ratioPercent(i.success, i.total)),
     callSpark: trend.value.map(i => i.total),
     costSpark: trend.value.map(i => (i.total > 0 ? i.avgCostMs : null)),
     tokenSpark: trend.value.map(i => i.totalTokens ?? null),
@@ -509,10 +513,10 @@ const lead = computed(() => {
           size="lead"
           label="成功率"
           kind="percent"
-          :value="data.successRate"
-          :tone="successRateTone(data.successRate)"
+          :value="data.totalCalls ? data.successRate : null"
+          :tone="successRateTone(data.totalCalls ? data.successRate : null)"
           :spark="lead.successSpark"
-          :caption="`失败率 ${formatPercent(data.failRate)}`"
+          :caption="`失败率 ${formatPercent(ratioPercent(data.failCount, data.totalCalls), 2)}`"
         />
         <Readout
           size="lead"

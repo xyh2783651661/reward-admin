@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { StatsMeta } from "@/api/analytics";
 
-const props = defineProps<{ meta: StatsMeta | null }>();
+const props = defineProps<{ meta: StatsMeta | null; source?: string }>();
 
 const items = computed(() => {
   const m = props.meta;
@@ -21,6 +21,7 @@ const items = computed(() => {
 
 <template>
   <ul v-if="items.length" class="stats-meta">
+    <li v-if="source">{{ source }}</li>
     <li v-for="item in items" :key="item.label">
       <span class="stats-meta__label">{{ item.label }}</span>
       <span class="stats-meta__value">{{ item.value }}</span>

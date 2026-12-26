@@ -142,21 +142,21 @@ export function publishFindings(
   onModule: Open
 ): Finding[] {
   const list: Finding[] = [];
-  const failRate = 100 - d.publishSuccessRate;
+  const failRate =
+    d.totalPackages > 0 ? (d.failedCount / d.totalPackages) * 100 : 0;
   if (d.totalPackages >= MIN_SAMPLE_DEFAULT && failRate > FAIL_RATE_WARN) {
-    const top = [...(d.failReasons ?? [])].sort((a, b) => b.count - a.count)[0];
     list.push({
       level: level(failRate),
       module: "发布链路",
       title: "整体发布失败率偏高",
-      evidence: `${scope}共 ${formatNumber(d.totalPackages)} 个内容包，失败率 ${formatPercent(failRate)}${top ? `；最主要原因 ${top.errorType}（${formatNumber(top.count)} 次）` : ""}`,
+      evidence: `${scope}共 ${formatNumber(d.totalPackages)} 个内容包，失败 ${formatNumber(d.failedCount)} 个，失败率 ${formatPercent(failRate)}`,
       actionLabel: "查看专题",
       onAction: onModule
     });
   }
   for (const u of d.uploadStats ?? []) {
     if (u.total < MIN_SAMPLE_DEFAULT) continue;
-    const rate = 100 - u.successRate;
+    const rate = (u.failed / u.total) * 100;
     if (rate <= FAIL_RATE_WARN) continue;
     list.push({
       level: level(rate),
@@ -176,7 +176,7 @@ export function mailFindings(
   onModule: Open
 ): Finding[] {
   if (d.totalSent < MIN_SAMPLE_DEFAULT) return [];
-  const failRate = 100 - d.successRate;
+  const failRate = (d.failCount / d.totalSent) * 100;
   if (failRate <= FAIL_RATE_WARN) return [];
   const top = [...(d.failReasons ?? [])].sort((a, b) => b.count - a.count)[0];
   return [

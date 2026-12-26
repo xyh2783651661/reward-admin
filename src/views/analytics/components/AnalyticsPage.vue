@@ -13,5 +13,7 @@
   max-width: 1760px;
   padding: 20px;
   margin: 0 auto;
+  container-name: analytics;
+  container-type: inline-size;
 }
 </style>
