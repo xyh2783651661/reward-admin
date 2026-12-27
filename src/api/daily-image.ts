@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -138,6 +139,10 @@ export const getDailyImagePreviewUrl = (id: number) => {
   return `/api/daily-images/${id}/preview`;
 };
 
+/** 通过带登录态的请求获取原图或短时下载凭证。 */
+export const downloadDailyImage = (id: number) =>
+  requestDownload("get", getDailyImageDownloadUrl(id));
+
 /** 获取下载链接 */
 export const getDailyImageDownloadUrl = (id: number) => {
   return `/api/daily-images/${id}/download`;
@@ -145,10 +150,9 @@ export const getDailyImageDownloadUrl = (id: number) => {
 
 /** 批量下载图片（ZIP打包） */
 export const batchDownloadDailyImages = (ids: number[]) => {
-  return http.request("post", "/api/daily-images/batch-download", {
+  return requestDownload("post", "/api/daily-images/batch-download", {
     data: ids,
-    headers: { "Content-Type": "application/json" },
-    responseType: "blob"
+    zip: true
   });
 };
 

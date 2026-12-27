@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -124,9 +125,8 @@ export const getGeoProviderCheckRecordPage = <T = Record<string, any>>(
 };
 
 export const exportGeoProviderCheckRecord = (data?: object) => {
-  return http.request("post", "/api/geo-providers/check-record/export", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/geo-providers/check-record/export", {
+    data
   });
 };
 
@@ -164,9 +164,8 @@ export const batchResolveGeoProviderAlerts = <T = Record<string, any>>(
 };
 
 export const exportGeoProviderAlertRecord = (data?: object) => {
-  return http.request("post", "/api/geo-providers/alert-record/export", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/geo-providers/alert-record/export", {
+    data
   });
 };
 

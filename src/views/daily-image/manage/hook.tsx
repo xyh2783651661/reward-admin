@@ -1,7 +1,7 @@
 import { getErrorMessage } from "@/utils/error";
 import { h, ref, reactive, computed, onMounted, onUnmounted, toRaw } from "vue";
 import { message } from "@/utils/message";
-import { DownloadError, useDownload } from "@/hooks/useDownload";
+import { DownloadError, useDownload, saveDownload } from "@/hooks/useDownload";
 import { ElMessageBox, ElNotification } from "element-plus";
 import { openImageViewer } from "@/components/ReImageViewer";
 import {
@@ -16,7 +16,7 @@ import {
   regenerateDailyImageVision,
   getDailyImageThumbnailUrl,
   getDailyImagePreviewUrl,
-  getDailyImageDownloadUrl,
+  downloadDailyImage,
   getDailyImageOptions
 } from "@/api/daily-image";
 import type { DailyImage } from "@/api/daily-image";
@@ -551,7 +551,7 @@ export function useDailyImage() {
   // ========== 下载 ==========
   const { loading: batchDownloadLoading, runExport: runBatchDownload } =
     useDownload({
-      successText: "下载成功",
+      successText: "已交给浏览器下载",
       errorText: "批量下载失败"
     });
 
@@ -561,8 +561,15 @@ export function useDailyImage() {
     errorText: "批量下载失败"
   });
 
+  const { loading: singleDownloadLoading, runExport: runSingle } = useDownload({
+    errorText: "原图下载失败"
+  });
+
   function handleDownload(item: DailyImageItem) {
-    window.open(getDailyImageDownloadUrl(item.id), "_blank");
+    return runSingle(
+      () => downloadDailyImage(item.id),
+      item.originalName || item.storageName || `image-${item.id}`
+    );
   }
 
   function handleBatchDownload() {
@@ -602,12 +609,7 @@ export function useDailyImage() {
       try {
         for (let i = 0; i < links.length; i++) {
           const item = links[i];
-          const a = document.createElement("a");
-          a.href = item.url.startsWith("/api")
-            ? item.url
-            : `/api${item.url.startsWith("/") ? "" : "/"}${item.url}`;
-          a.download = item.name;
-          a.click();
+          await saveDownload(await downloadDailyImage(item.id), item.name);
           progressText.value = `${i + 1}/${total}`;
           if (i < links.length - 1) {
             await new Promise(r => setTimeout(r, 300));
@@ -619,7 +621,7 @@ export function useDailyImage() {
       }
 
       ElNotification({
-        title: "下载完成",
+        title: "已交给浏览器下载",
         message: `共 ${total} 个文件`,
         type: "success"
       });
@@ -712,6 +714,7 @@ export function useDailyImage() {
     clearUploadTasks,
     // 删除/下载
     batchDeleteLoading,
+    singleDownloadLoading,
     batchDownloadLoading,
     isDownloading,
     handleDelete,
@@ -721,7 +724,6 @@ export function useDailyImage() {
     handleBatchDownloadLinks,
     // URL helpers
     getDailyImageThumbnailUrl,
-    getDailyImagePreviewUrl,
-    getDailyImageDownloadUrl
+    getDailyImagePreviewUrl
   };
 }

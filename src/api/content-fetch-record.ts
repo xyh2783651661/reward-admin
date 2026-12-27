@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -20,10 +21,10 @@ export const getContentFetchRecordPage = <T = Record<string, any>>(
 
 /** 导出抓取流水（筛选条件与列表一致） */
 export const exportContentFetchRecords = (data?: object) => {
-  return http.request<Blob>(
+  return requestDownload(
     "post",
     "/api/daily-content-fetch-records/export-excel",
-    { data, responseType: "blob" }
+    { data }
   );
 };
 

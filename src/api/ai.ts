@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -15,10 +16,7 @@ export const getAiCallRecordDetail = <T = Record<string, any>>(
 
 /** 导出 AI 调用记录（筛选条件与列表一致） */
 export const exportAiCallRecords = (data?: object) => {
-  return http.request<Blob>("post", "/api/ai/aiCallRecord/export-excel", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload("post", "/api/ai/aiCallRecord/export-excel", { data });
 };
 
 /** AI 调用记录筛选选项（状态等） */

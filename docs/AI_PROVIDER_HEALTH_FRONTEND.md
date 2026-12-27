@@ -715,19 +715,8 @@ GET /ai/provider-health/deepseek
 **前端调用示例：**
 
 ```javascript
-// 使用 axios 下载
-const response = await axios.post(
-  "/ai/provider-health/check-record/export",
-  params,
-  {
-    responseType: "blob"
-  }
-);
-const url = window.URL.createObjectURL(new Blob([response.data]));
-const link = document.createElement("a");
-link.href = url;
-link.download = "检测流水.xlsx";
-link.click();
+const { runExport } = useDownload();
+await runExport(() => exportCheckRecord(params), "检测流水.xlsx");
 ```
 
 ---

@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -11,10 +12,7 @@ export const getOperationLogsList = (data?: object) => {
 
 /** 导出任务日志（筛选条件与列表一致） */
 export const exportOperationLogs = (data?: object) => {
-  return http.request<Blob>("post", "/api/task-logs/export-excel", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload("post", "/api/task-logs/export-excel", { data });
 };
 
 export const getSystemLogsList = (data?: object) => {
@@ -29,9 +27,8 @@ export const getSystemLogsList = (data?: object) => {
  * 后端限制单次 1000 行（长文本很占内存），超限会返回业务异常而不是静默截断。
  */
 export const exportAccessLogDetailList = (data?: object) => {
-  return http.request<Blob>("post", "/api/access-logs/export-detail-excel", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/access-logs/export-detail-excel", {
+    data
   });
 };
 
@@ -86,10 +83,7 @@ export const batchDeleteAccessLogs = (ids: Array<string | number>) => {
 };
 
 export const exportAccessLogsList = (data?: object) => {
-  return http.request<Blob>("post", "/api/access-logs/export-excel", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload("post", "/api/access-logs/export-excel", { data });
 };
 
 /** 获取链路追踪详情 */

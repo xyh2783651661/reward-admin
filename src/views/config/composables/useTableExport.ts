@@ -1,4 +1,5 @@
 import { toRaw } from "vue";
+import type { DownloadResult } from "@/utils/http/download";
 import { useDownload } from "@/hooks/useDownload";
 
 /**
@@ -10,7 +11,7 @@ import { useDownload } from "@/hooks/useDownload";
  * 对外 API 保持不变，已接入的三个页面（系统配置 / 零花钱 / 奖励项）无需改动。
  */
 export function useTableExport(
-  exportApi: (params: any) => Promise<Blob>,
+  exportApi: (params: any) => Promise<DownloadResult>,
   fileName: string,
   getFormParams: () => any
 ) {

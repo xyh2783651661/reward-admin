@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -114,10 +115,11 @@ export const getCheckRecordPage = <T = Record<string, any>>(data?: object) => {
 
 /** 导出检测流水 */
 export const exportCheckRecord = (data?: object) => {
-  return http.request("post", "/api/ai/provider-health/check-record/export", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload(
+    "post",
+    "/api/ai/provider-health/check-record/export",
+    { data }
+  );
 };
 
 // ==================== 告警记录 ====================
@@ -162,10 +164,11 @@ export const batchResolveAlerts = <T = Record<string, any>>(
 
 /** 导出告警记录 */
 export const exportAlertRecord = (data?: object) => {
-  return http.request("post", "/api/ai/provider-health/alert-record/export", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload(
+    "post",
+    "/api/ai/provider-health/alert-record/export",
+    { data }
+  );
 };
 
 // ==================== 统计与下拉 ====================

@@ -164,36 +164,38 @@ yyyy-MM-dd HH:mm:ss
 
 ## 下载与导出（前端统一约定）
 
-所有下载、导出场景统一走 `reward-admin` 的 `useDownload`，**禁止**在页面里各自手写 `createObjectURL` + `a.click()`。
-
-| 层                         | 职责                                                        |
-| -------------------------- | ----------------------------------------------------------- |
-| `src/hooks/useDownload.ts` | 交互层：loading、按钮幂等、最小 loading 时长、成功/失败提示 |
-| `src/utils/download.ts`    | 传输层：Blob 归一化、错误响应识别、落盘                     |
-
-它统一解决三件事：
-
-1. **loading 状态**：请求期间按钮进入 loading；
-2. **按钮幂等**：loading 期间再次点击直接丢弃，避免重复下发导出请求；
-3. **最小 loading 时长**（默认 `400ms`）：请求若几十毫秒就返回，按钮闪一下即恢复，用户反而更不确定是否触发。强制最短停留时间可保证每次点击都有可感知反馈。
-
-标准接法：
+页面调用 `useDownload().runExport`，API 使用 `requestDownload`。管理端沿用统一登录、签名和错误拦截器，普通请求的 10 秒超时保持原值。
 
 ```ts
+import { useDownload } from "@/hooks/useDownload";
+import { requestDownload } from "@/utils/http/download";
+
 const { loading: exportLoading, runExport } = useDownload();
 
-async function onExport() {
-  await runExport(() => exportCheckRecord(payload), `检测流水_${ts}.xlsx`);
+function onExport(ids: number[]) {
+  return runExport(
+    () =>
+      requestDownload("post", "/api/daily-images/batch-download", {
+        data: ids,
+        zip: true
+      }),
+    "图片打包下载.zip"
+  );
 }
 ```
 
-模板绑定 `<el-button :loading="exportLoading" @click="onExport">导出</el-button>`。
+按钮绑定 `:loading="exportLoading"`。同一实例加载期间会拦截重复点击。多文件任务用 `run` 包住队列，逐项调用 `saveDownload`，用户取消后停止派发后续请求。
 
-`run` 用于不走单一 Blob 落盘的场景（如先拉链接列表再逐个触发）；失败提示想带上业务原因时抛 `DownloadError`，只有它会把 message 拼进提示文案。
+| 阶段           | 行为                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------- |
+| 请求准备       | 等待首批数据最多 120 秒。超过 800 毫秒显示可取消的进度通知                                                     |
+| 直接返回文件   | 收到更多字节时重置 90 秒空闲计时。按可用信息展示字节数、速度、百分比和剩余时间                                 |
+| 文件交给浏览器 | 服务端返回 204、X-Download-Id 和 X-Download-Size。用 15 秒内的同源 HEAD 核实凭证、附件头与大小，再触发原生下载 |
+| 交接之后       | 在浏览器下载列表中查看进度、暂停、恢复或取消，具体能力由浏览器决定。页面提示仅表示已派发                       |
 
-### 后端配合要点
+`X-Download-Mode: ticket` 对已接入的后端生效。服务端按文件大小和暂存容量选择传输方式，旧服务仍可返回二进制内容。原生链接依赖路径限定的 HttpOnly Cookie，不能分享给其他浏览器。不要把登录凭证或下载 Cookie 放进 URL。凭证失效时重新点击原业务按钮。
 
-导出接口以 `responseType: "blob"` 请求。**后端报错时不要返回 200 + JSON 错误体**：此时 axios 会原样透传，前端若不识别就会把一段错误 JSON 存成 `.xlsx` 还提示成功。当前前端已做兜底识别（Blob 查 `Content-Type`，裸二进制嗅探首字节 `{`/`[`），但更推荐后端直接返回非 2xx 状态码。
+错误响应应使用非 2xx 状态。200 JSON 默认按业务错误处理，合法 JSON 文件需指定 `json: true` 并携带含文件名的 Content-Disposition。ZIP 接口指定 `zip: true`，直接传输路径会检查文件结束记录。回归测试运行 `node --test tools/check-publish-download.mjs`。
 
 ## 搜索表单 Enter 触发（前端统一约定）
 

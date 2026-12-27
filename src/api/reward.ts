@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiListResult, ApiPageResult } from "./types";
 
@@ -338,10 +339,7 @@ export const publishRewardRules = (data: {
   });
 
 export const exportRewardConfigList = (data?: object) => {
-  return http.request<Blob>("post", "/api/reward-configs/export-excel", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload("post", "/api/reward-configs/export-excel", { data });
 };
 
 export const getRewardConfigRuleDownloadUrl = () => {

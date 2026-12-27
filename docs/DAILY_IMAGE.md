@@ -315,23 +315,8 @@ Content-Disposition: attachment; filename="sunset.jpg"
 **前端调用方式：**
 
 ```js
-// 方式一：a 标签
-<a href="/daily-images/{id}/download" download>
-  下载
-</a>;
-
-// 方式二：window.open
-window.open(`/daily-images/${id}/download`);
-
-// 方式三：fetch + blob（需要处理文件名时）
-const res = await fetch(`/daily-images/${id}/download`);
-const blob = await res.blob();
-const url = URL.createObjectURL(blob);
-const a = document.createElement("a");
-a.href = url;
-a.download = "sunset.jpg";
-a.click();
-URL.revokeObjectURL(url);
+const { runExport } = useDownload();
+await runExport(() => downloadDailyImage(id), "sunset.jpg");
 ```
 
 **错误：** 图片不存在或文件缺失时返回 HTTP 404（无响应体）。
@@ -358,19 +343,8 @@ Content-Disposition: attachment; filename="图片打包下载.zip"
 **前端调用方式：**
 
 ```js
-const ids = [1, 2, 3];
-const res = await fetch("/daily-images/batch-download", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(ids)
-});
-const blob = await res.blob();
-const url = URL.createObjectURL(blob);
-const a = document.createElement("a");
-a.href = url;
-a.download = "图片打包下载.zip";
-a.click();
-URL.revokeObjectURL(url);
+const { runExport } = useDownload();
+await runExport(() => batchDownloadDailyImages([1, 2, 3]), "图片打包下载.zip");
 ```
 
 **错误：**
@@ -418,42 +392,17 @@ URL.revokeObjectURL(url);
 **前端调用方式：**
 
 ```js
-// 获取下载链接
-const ids = [1, 2, 3];
-const res = await fetch("/daily-images/batch-download-links", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(ids)
+const { run } = useDownload();
+await run(async () => {
+  const result = await getBatchDownloadLinks([1, 2, 3]);
+  if (!result.data?.length) throw new DownloadError("没有可下载的图片");
+  for (const item of result.data) {
+    await saveDownload(await downloadDailyImage(item.id), item.name);
+  }
 });
-const { data: links } = await res.json();
-
-// 逐个下载
-for (const item of links) {
-  const a = document.createElement("a");
-  a.href = item.url;
-  a.download = item.name;
-  a.click();
-}
-
-// 或并行下载（带进度控制）
-const downloadAll = async links => {
-  let completed = 0;
-  await Promise.all(
-    links.map(async item => {
-      const res = await fetch(item.url);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = item.name;
-      a.click();
-      URL.revokeObjectURL(url);
-      completed++;
-      console.log(`下载进度: ${completed}/${links.length}`);
-    })
-  );
-};
 ```
+
+原图与打包入口都遵循[统一下载约定](COMMON.md#下载与导出前端统一约定)。浏览器可能限制连续下载，数量较多时建议打包。
 
 **批量下载接口对比：**
 

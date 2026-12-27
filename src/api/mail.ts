@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiListResult, ApiPageResult } from "./types";
 import type { OptionsResponse } from "@/components/ReSelect/types";
@@ -49,9 +50,8 @@ export const getMailSendRecordsList = <T = Record<string, any>>(
 
 /** 导出邮件发送记录（筛选条件与列表一致） */
 export const exportMailSendRecords = (data?: object) => {
-  return http.request<Blob>("post", "/api/mail-send-records/export-excel", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/mail-send-records/export-excel", {
+    data
   });
 };
 

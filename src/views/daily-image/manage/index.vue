@@ -90,6 +90,7 @@ const {
   clearUploadTasks,
   // 删除/下载
   batchDeleteLoading,
+  singleDownloadLoading,
   batchDownloadLoading,
   isDownloading,
   handleDelete,
@@ -1020,6 +1021,7 @@ function uploadStatusLabel(status: string) {
             type="success"
             plain
             :icon="useRenderIcon(Download)"
+            :loading="singleDownloadLoading"
             @click="handleDownload(drawerItem)"
           >
             下载原图

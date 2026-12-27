@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -124,9 +125,8 @@ export const getImageProviderCheckRecordPage = <T = Record<string, any>>(
 
 /** 导出检测流水 */
 export const exportImageProviderCheckRecord = (data?: object) => {
-  return http.request("post", "/api/image-providers/check-record/export", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/image-providers/check-record/export", {
+    data
   });
 };
 
@@ -168,9 +168,8 @@ export const batchResolveImageProviderAlerts = <T = Record<string, any>>(
 
 /** 导出告警记录 */
 export const exportImageProviderAlertRecord = (data?: object) => {
-  return http.request("post", "/api/image-providers/alert-record/export", {
-    data,
-    responseType: "blob"
+  return requestDownload("post", "/api/image-providers/alert-record/export", {
+    data
   });
 };
 

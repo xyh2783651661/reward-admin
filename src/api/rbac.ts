@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiListResult, ApiPageResult } from "./types";
 
@@ -91,9 +92,7 @@ export const deleteMenu = (id: number) => {
  * 因此调用方需要自行判断空结果，避免下载出打不开的空文件。
  */
 export const exportMenuExcel = () => {
-  return http.request<Blob>("get", "/api/admin/menus/export-excel", {
-    responseType: "blob"
-  });
+  return requestDownload("get", "/api/admin/menus/export-excel");
 };
 
 /** 角色分页 */

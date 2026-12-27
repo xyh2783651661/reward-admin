@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { DownloadCanceled, type DownloadResult } from "@/utils/http/download";
 import { message } from "@/utils/message";
 import {
   DownloadError,
@@ -6,7 +7,7 @@ import {
   isErrorResponse,
   readErrorText,
   saveBlob,
-  type DownloadSource
+  downloadByUrl
 } from "@/utils/download";
 
 /**
@@ -93,6 +94,10 @@ export function useDownload(defaults: DownloadTaskOptions = {}) {
       notifySuccess(options, defaults);
       return result;
     } catch (error) {
+      if (error instanceof DownloadCanceled) {
+        message("已取消下载", { type: "info" });
+        return undefined;
+      }
       handleError(error, options, defaults);
       return undefined;
     } finally {
@@ -107,19 +112,13 @@ export function useDownload(defaults: DownloadTaskOptions = {}) {
    * 避免把一段错误 JSON 当成文件下载下来还提示成功。
    */
   async function runExport(
-    api: () => Promise<any>,
+    api: () => Promise<DownloadResult>,
     fileName: string | (() => string),
     options: DownloadTaskOptions = {}
   ): Promise<void> {
     return run(async () => {
       const data = await api();
-
-      if (isErrorResponse(data)) {
-        const text = await readErrorText(data);
-        throw new DownloadError(extractErrorMessage(text));
-      }
-
-      saveBlob(data as DownloadSource, resolveFileName(fileName));
+      await saveDownload(data, resolveFileName(fileName));
     }, options);
   }
 
@@ -138,6 +137,19 @@ export function useDownload(defaults: DownloadTaskOptions = {}) {
   };
 }
 
+/** 单文件与批量逐个下载共享同一保存逻辑。原生下载的最终状态由浏览器展示。 */
+export async function saveDownload(data: DownloadResult, name: string) {
+  if (!(data instanceof Blob)) {
+    downloadByUrl(data.url, name);
+    return;
+  }
+  if (isErrorResponse(data)) {
+    throw new DownloadError(extractErrorMessage(await readErrorText(data)));
+  }
+  if (!data.size) throw new DownloadError("文件为空，请检查导出条件");
+  saveBlob(data, name);
+}
+
 function resolveFileName(fileName: string | (() => string)): string {
   return typeof fileName === "function" ? fileName() : fileName;
 }
@@ -147,7 +159,8 @@ function notifySuccess(
   options: DownloadTaskOptions,
   defaults: DownloadTaskOptions
 ): void {
-  const text = options.successText ?? defaults.successText ?? "导出成功";
+  const text =
+    options.successText ?? defaults.successText ?? "已交给浏览器下载";
   if (text) {
     message(text, { type: "success" });
   }

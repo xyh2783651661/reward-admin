@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -176,18 +177,12 @@ export const getMemoryGallery = (params?: object) => {
 
 /** 导出回忆 PDF */
 export const exportMemoriesPdf = (params?: object) => {
-  return http.request<Blob>("get", "/api/exports/memories/pdf", {
-    params,
-    responseType: "blob"
-  });
+  return requestDownload("get", "/api/exports/memories/pdf", { params });
 };
 
 /** 导出回忆图片 */
 export const exportMemoriesImage = (params?: object) => {
-  return http.request<Blob>("get", "/api/exports/memories/image", {
-    params,
-    responseType: "blob"
-  });
+  return requestDownload("get", "/api/exports/memories/image", { params });
 };
 
 // ==================== 事件与同步 ====================

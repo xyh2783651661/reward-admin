@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -12,13 +13,10 @@ export const getPocketMoneyRulePage = (data?: object) => {
 };
 
 export const exportPocketMoneyRuleExcel = (data?: object) => {
-  return http.request<Blob>(
+  return requestDownload(
     "post",
     "/api/reward-pocket-money-rules/export-excel",
-    {
-      data,
-      responseType: "blob"
-    }
+    { data }
   );
 };
 

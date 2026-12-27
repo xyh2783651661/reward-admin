@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -42,8 +43,5 @@ export const deleteSystemConfig = <T = Record<string, any>>(
 };
 
 export const exportSystemConfigList = (data?: object) => {
-  return http.request<Blob>("post", "/api/system-configs/export-excel", {
-    data,
-    responseType: "blob"
-  });
+  return requestDownload("post", "/api/system-configs/export-excel", { data });
 };

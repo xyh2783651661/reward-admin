@@ -1,3 +1,4 @@
+import { requestDownload } from "@/utils/http/download";
 import { http } from "@/utils/http";
 import type { ApiResult, ApiPageResult } from "./types";
 
@@ -145,9 +146,9 @@ export const testRenderAiPrompt = (data?: AiPromptTestRenderReq) => {
 /** 导出 — 后端返回 JSON 文件下载流（application/json） */
 export const exportAiPromptList = (ids?: Array<number | string>) => {
   const params = ids && ids.length > 0 ? { ids: ids.join(",") } : undefined;
-  return http.request<Blob>("get", "/api/ai/prompts/export", {
+  return requestDownload("get", "/api/ai/prompts/export", {
     params,
-    responseType: "blob"
+    json: true
   });
 };
 
