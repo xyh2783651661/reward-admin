@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { findBusiness } from "../business";
 import { match } from "pinyin-pro";
 import { useI18n } from "vue-i18n";
 import { getConfig } from "@/config";
@@ -43,6 +44,17 @@ const COLLECT_TYPE = "collect";
 const pages = computed(() => menuPages(menusData.value));
 
 const keyword = ref("");
+const pending = ref(false),
+  partial = ref(false);
+let sequence = 0;
+function inputChanged() {
+  ++sequence;
+  resultOptions.value = [];
+  activePath.value = "";
+  partial.value = false;
+  pending.value = keyword.value.trim().length >= 2;
+  handleSearch();
+}
 const resultRef = ref();
 const historyRef = ref();
 const scrollbarRef = ref();
@@ -98,42 +110,47 @@ function setStorageItem(key, value) {
   saveMenuList(key, value);
 }
 
-/** 将菜单树形结构扁平化为一维数组，用于菜单查询 */
-function flatTree(arr) {
-  const res = [];
-  function deep(arr) {
-    arr.forEach(item => {
-      res.push(item);
-      item.children && deep(item.children);
-    });
-  }
-  deep(arr);
-  return res;
-}
-
-/** 查询 */
-function search() {
+async function search() {
   if (!show.value) return;
-  const flatMenusData = flatTree(menusData.value);
-  resultOptions.value = flatMenusData.filter(menu =>
-    keyword.value
-      ? transformI18n(menu.meta?.title)
-          .toLocaleLowerCase()
-          .includes(keyword.value.toLocaleLowerCase().trim()) ||
-        (locale.value === "zh" &&
-          !isAllEmpty(
-            match(
-              transformI18n(menu.meta?.title).toLocaleLowerCase(),
-              keyword.value.toLocaleLowerCase().trim()
-            )
-          ))
-      : false
-  );
-  activePath.value =
-    resultOptions.value?.length > 0 ? resultOptions.value[0].path : "";
+  const request = ++sequence,
+    term = keyword.value.trim().toLowerCase();
+  const hits = term
+    ? [...pages.value.values()].filter(menu => {
+        const title = transformI18n(menu.meta.title);
+        return (
+          title.toLowerCase().includes(term) ||
+          (locale.value === "zh" &&
+            !isAllEmpty(match(title.toLowerCase(), term)))
+        );
+      })
+    : [];
+  resultOptions.value = hits;
+  activePath.value = hits[0]?.path || "";
+  if (term.length < 2) {
+    pending.value = false;
+    return;
+  }
+  try {
+    const { items, partial: failed } = await findBusiness(
+      term,
+      new Set(pages.value.keys())
+    );
+    if (request !== sequence || !show.value) return;
+    partial.value = failed;
+    resultOptions.value = [...hits, ...items];
+    if (!activePath.value)
+      activePath.value = resultOptions.value[0]?.path || "";
+  } catch {
+    if (sequence === request) partial.value = true;
+  } finally {
+    if (sequence === request) pending.value = false;
+  }
 }
 
 function handleClose() {
+  ++sequence;
+  pending.value = false;
+  partial.value = false;
   show.value = false;
   activePath.value = "";
   resultOptions.value = [];
@@ -143,6 +160,7 @@ function handleClose() {
 
 function scrollTo(index) {
   const ref = resultOptions.value.length ? resultRef.value : historyRef.value;
+  if (!ref) return;
   const scrollTop = ref.handleScroll(index);
   scrollbarRef.value.setScrollTop(scrollTop);
 }
@@ -186,14 +204,15 @@ function handleDown() {
 }
 
 /** key enter */
-function handleEnter() {
+function handleEnter(event?: KeyboardEvent) {
+  if (event?.isComposing) return;
   if (!show.value) return;
   const { options, currentPath, isResultOptions } = getCurrentOptionsAndPath();
   if (options.length === 0 || currentPath === "") return;
   const index = options.findIndex(item => item.path === currentPath);
   if (index === -1) return;
   if (isResultOptions) {
-    saveHistory();
+    if (!options[index].business) saveHistory();
   } else {
     updateHistory();
   }
@@ -301,12 +320,9 @@ onKeyStroke("ArrowDown", handleDown);
       v-model="keyword"
       size="large"
       clearable
-      :placeholder="t('search.purePlaceholder')"
-      @input="
-        resultOptions = [];
-        activePath = '';
-        handleSearch();
-      "
+      placeholder="搜索菜单、任务、图片、内容包"
+      maxlength="80"
+      @input="inputChanged"
     >
       <template #prefix>
         <IconifyIconOffline
@@ -317,7 +333,23 @@ onKeyStroke("ArrowDown", handleDown);
     </el-input>
     <div class="search-content">
       <el-scrollbar ref="scrollbarRef" max-height="calc(90vh - 140px)">
-        <el-empty v-if="showEmpty" :description="t('search.pureEmpty')" />
+        <div
+          v-if="pending || partial || keyword.trim().length === 1"
+          class="search-note"
+          role="status"
+        >
+          {{
+            pending
+              ? "正在搜索业务数据…"
+              : partial
+                ? "部分来源暂不可用，已保留其他结果"
+                : "输入至少两个字符可搜索业务数据"
+          }}
+        </div>
+        <el-empty
+          v-if="showEmpty && !pending && !partial"
+          :description="t('search.pureEmpty')"
+        />
         <SearchHistory
           v-if="showSearchHistory"
           ref="historyRef"
@@ -333,7 +365,7 @@ onKeyStroke("ArrowDown", handleDown);
           ref="resultRef"
           v-model:value="activePath"
           :options="resultOptions"
-          @click="handleEnter"
+          @enter="handleEnter"
         />
       </el-scrollbar>
     </div>
@@ -346,5 +378,13 @@ onKeyStroke("ArrowDown", handleDown);
 <style lang="scss" scoped>
 .search-content {
   margin-top: 12px;
+}
+</style>
+
+<style scoped>
+.search-note {
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
 }
 </style>

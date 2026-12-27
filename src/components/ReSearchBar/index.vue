@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Presets from "./Presets.vue";
 import { computed, ref } from "vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { getPickerShortcuts } from "@/views/monitor/utils";
@@ -73,6 +74,12 @@ function placeholderOf(field: SearchField) {
     return `请选择${field.label}`;
   }
   return `请输入${field.label}`;
+}
+
+function applyPreset(values: Record<string, unknown>) {
+  Object.assign(model.value, values);
+  if (collapsible.value) expanded.value = true;
+  emit("search");
 }
 
 function handleSearch() {
@@ -183,6 +190,12 @@ defineExpose({ getRef: () => formRef.value, expanded });
       <el-button :icon="useRenderIcon(Refresh)" @click="handleReset">
         重置
       </el-button>
+      <Presets
+        :fields="fields"
+        :model="model"
+        :loading="loading"
+        @apply="applyPreset"
+      />
       <el-button
         v-if="collapsible"
         link

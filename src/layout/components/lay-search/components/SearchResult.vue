@@ -77,7 +77,10 @@ defineExpose({ handleScroll });
       :ref="'resultItemRef' + index"
       class="result-item dark:bg-[#1d1d1d]"
       :style="itemStyle(item)"
-      @click="handleTo"
+      @click="
+        handleMouse(item);
+        handleTo();
+      "
       @mouseenter="handleMouse(item)"
     >
       <component :is="useRenderIcon(item.meta?.icon)" />

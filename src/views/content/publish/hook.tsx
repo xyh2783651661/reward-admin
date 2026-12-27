@@ -1,3 +1,4 @@
+import { usePageSize } from "@/hooks/usePageSize";
 import { ref, reactive, computed, onScopeDispose } from "vue";
 import { getErrorMessage, resultData } from "@/utils/error";
 import { useRouter } from "vue-router";
@@ -128,15 +129,16 @@ export function usePublishPackage() {
     }
   }
 
+  const { initialSize, saveSize } = usePageSize(10);
   const form = reactive({
     status: "",
     current: 1,
-    size: 10
+    size: initialSize
   });
 
   const pagination = reactive<PaginationProps>({
     total: 0,
-    pageSize: 10,
+    pageSize: form.size,
     currentPage: 1,
     background: true
   });
@@ -367,11 +369,11 @@ export function usePublishPackage() {
     if (!formEl) return;
     formEl.resetFields();
     form.current = 1;
-    form.size = 10;
     onSearch();
   }
 
   function handleSizeChange(val: number) {
+    saveSize(val);
     form.size = val;
     form.current = 1;
     onSearch();

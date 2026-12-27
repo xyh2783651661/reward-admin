@@ -1,3 +1,4 @@
+import { usePageSize } from "@/hooks/usePageSize";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { getErrorMessage, resultData } from "@/utils/error";
 import dayjs from "dayjs";
@@ -23,6 +24,7 @@ export function useSystemLog(_tableRef: Ref) {
   const queryText = (key: string) =>
     typeof route.query[key] === "string" ? (route.query[key] as string) : "";
 
+  const { initialSize, saveSize } = usePageSize(10);
   const form = reactive({
     traceId: queryText("traceId"),
     module: "",
@@ -41,7 +43,7 @@ export function useSystemLog(_tableRef: Ref) {
     operatorName: "",
     requestTime: ["", ""],
     current: 1,
-    size: 10
+    size: initialSize
   });
   const dataList = ref([]);
   const loading = ref(true);
@@ -63,7 +65,7 @@ export function useSystemLog(_tableRef: Ref) {
 
   const pagination = reactive<PaginationProps>({
     total: 0,
-    pageSize: 10,
+    pageSize: form.size,
     currentPage: 1,
     background: true
   });
@@ -80,6 +82,7 @@ export function useSystemLog(_tableRef: Ref) {
       minWidth: 100
     },
     {
+      label: "TraceId",
       headerRenderer: () => (
         <span class="flex-c">
           TraceId
@@ -94,6 +97,7 @@ export function useSystemLog(_tableRef: Ref) {
       minWidth: 180
     },
     {
+      label: "请求接口",
       headerRenderer: () => (
         <span class="flex-c">
           请求接口
@@ -197,6 +201,7 @@ export function useSystemLog(_tableRef: Ref) {
     {
       label: "请求耗时",
       prop: "timeCost",
+      sortable: true,
       minWidth: 100,
       cellRenderer: ({ row, props }) => (
         <el-tag
@@ -216,6 +221,7 @@ export function useSystemLog(_tableRef: Ref) {
   ];
 
   function handleSizeChange(val: number) {
+    saveSize(val);
     form.size = val;
     form.current = 1; // 切换 pageSize 时重置到第一页
     onSearch();

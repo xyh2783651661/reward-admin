@@ -1,3 +1,11 @@
+import { cloneVNode } from "vue";
+import { useRoute } from "vue-router";
+import { useUserStoreHook } from "@/store/modules/user";
+import {
+  preferenceId,
+  validWidth,
+  orderColumns
+} from "@/utils/listPreferences";
 import Sortable from "sortablejs";
 import { transformI18n } from "@/plugins/i18n";
 import { useEpThemeStoreHook } from "@/store/modules/epTheme";
@@ -61,13 +69,16 @@ export default defineComponent({
       size?: TableSize;
       columnOrder?: string[];
       visibleColumns?: string[];
+      widths?: Record<string, number>;
+      sort?: { prop: string; order: "ascending" | "descending" };
     }
 
-    const preferenceKey = `pure-table-preference:${
-      props.tableKey !== "0"
-        ? props.tableKey
-        : `${window.location.pathname}:${props.title}`
-    }`;
+    const preferenceKey = preferenceId(
+      "table",
+      useUserStoreHook().username,
+      useRoute().path,
+      [String(props.tableKey), props.title]
+    );
     const originalColumns = cloneDeep(props?.columns) as TableColumnList;
     const filterColumns = originalColumns.filter(column =>
       isBoolean(column?.hide)
@@ -77,13 +88,37 @@ export default defineComponent({
 
     function readPreference(): TablePreference {
       try {
-        return JSON.parse(window.localStorage.getItem(preferenceKey) || "{}");
+        const stored = JSON.parse(
+          window.localStorage.getItem(preferenceKey) ??
+            window.localStorage.getItem(
+              "pure-table-preference:" +
+                (props.tableKey !== "0"
+                  ? props.tableKey
+                  : window.location.pathname + ":" + props.title)
+            ) ??
+            "{}"
+        );
+        if (!stored || typeof stored !== "object") return {};
+        if (!Array.isArray(stored.visibleColumns)) delete stored.visibleColumns;
+        if (!Array.isArray(stored.columnOrder)) delete stored.columnOrder;
+        return stored;
       } catch {
         return {};
       }
     }
 
     const preference = readPreference();
+    let widths: Record<string, number> = { ...preference.widths };
+    let sort = preference.sort;
+    if (
+      !originalColumns.some(
+        c => c.sortable === true && c.prop === sort?.prop
+      ) ||
+      !["ascending", "descending"].includes(sort?.order)
+    )
+      sort = undefined;
+    const widthKey = (column: any) =>
+      String(column.property || column.prop || column.label || "");
     const initialSize: TableSize = ["large", "default", "small"].includes(
       preference.size || ""
     )
@@ -92,27 +127,19 @@ export default defineComponent({
     const visibleColumns = preference.visibleColumns
       ? new Set(preference.visibleColumns)
       : null;
-    const columnMap = new Map<string, TableColumnList[number]>(
-      originalColumns.map(column => [String(column.label), column])
-    );
-    const orderedColumns = (preference.columnOrder || []).flatMap(label => {
-      const column = columnMap.get(label);
-      return column ? [column] : [];
-    });
+    const restoredOrder = orderColumns(originalColumns, preference.columnOrder);
     const dynamicColumns = ref(
-      orderedColumns
-        .concat(
-          originalColumns.filter(
-            column =>
-              !(preference.columnOrder || []).includes(String(column.label))
-          )
-        )
-        .map(column => ({
-          ...column,
-          hide: visibleColumns
+      restoredOrder.map(column => ({
+        ...column,
+        ...(validWidth(widths[widthKey(column)])
+          ? { width: validWidth(widths[widthKey(column)]) }
+          : {}),
+        hide: visibleColumns
+          ? preference.columnOrder?.includes(String(column.label))
             ? !visibleColumns.has(String(column.label))
             : column?.hide
-        })) as TableColumnList
+          : column?.hide
+      })) as TableColumnList
     );
     const size = ref<TableSize>(initialSize);
     const loading = ref(false);
@@ -137,6 +164,8 @@ export default defineComponent({
           preferenceKey,
           JSON.stringify({
             size: size.value,
+            widths,
+            sort,
             columnOrder: dynamicColumns.value.map(column =>
               String(column.label)
             ),
@@ -238,7 +267,44 @@ export default defineComponent({
       savePreference();
     }
 
+    function renderTable() {
+      return slots
+        .default?.({ size: size.value, dynamicColumns: dynamicColumns.value })
+        .map(node => {
+          if (!Array.isArray(node.props?.columns)) return node;
+          const restored =
+            sort && !node.props?.defaultSort && !node.props?.["default-sort"]
+              ? { defaultSort: sort }
+              : {};
+          return cloneVNode(node, {
+            ...(node.props.border == null ? { border: true } : {}),
+            ...restored,
+            onHeaderDragend: (width: number, _old: number, col: any) => {
+              const id = widthKey(col),
+                w = validWidth(width);
+              if (!id || !w) return;
+              widths[id] = w;
+              const target = dynamicColumns.value.find(c => widthKey(c) === id);
+              if (target) target.width = w;
+              savePreference();
+            },
+            onSortChange: ({ prop, order }) => {
+              if (
+                !originalColumns.some(
+                  c => c.prop === prop && c.sortable === true
+                )
+              )
+                return;
+              sort = order ? { prop, order } : undefined;
+              savePreference();
+            }
+          });
+        });
+    }
     async function onReset() {
+      widths = {};
+      sort = undefined;
+      size.value = "default";
       checkAll.value = true;
       isIndeterminate.value = false;
       dynamicColumns.value = cloneDeep(props?.columns);
@@ -475,10 +541,7 @@ export default defineComponent({
               />
             </div>
           </div>
-          {slots.default({
-            size: size.value,
-            dynamicColumns: dynamicColumns.value
-          })}
+          {renderTable()}
         </div>
       </>
     );

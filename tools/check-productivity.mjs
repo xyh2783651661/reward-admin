@@ -90,3 +90,50 @@ test("反选只影响当前页，保留其它页选择", () => {
   assert.deepEqual(invertPage(selected, [2, 3, 4, 5]), [1, 9, 4, 5]);
   assert.deepEqual(selected, [1, 2, 3, 9]);
 });
+
+test("筛选收藏仅存储声明的简单字段，不记录账号凭证、分页和隐藏筛选", () => {
+  const { valuesFor, preferenceId, validWidth, pageSizeFrom } = load(
+    "utils/listPreferences.ts"
+  );
+  const model = {
+    name: "北京",
+    range: ["2026-01-01", "2026-02-01"],
+    current: 5,
+    hidden: "hidden",
+    token: "",
+    account: {},
+    status: false
+  };
+  const saved = valuesFor(
+    ["name", "range", "token", "account", "status"],
+    model
+  );
+  model.range[0] = "modified";
+  assert.deepEqual(saved, {
+    name: "北京",
+    range: ["2026-01-01", "2026-02-01"],
+    status: false
+  });
+  assert.notEqual(
+    preferenceId("table", "a", "/list", []),
+    preferenceId("table", "b", "/list", [])
+  );
+  assert.equal(validWidth(11), undefined);
+  assert.equal(validWidth(131.5), 132);
+  assert.equal(pageSizeFrom("50", 10), 50);
+  assert.equal(pageSizeFrom("5000", 10), 10);
+});
+
+test("旧列设置中的同名列、空标题和已移除的列不会覆盖其它列", () => {
+  const { orderColumns } = load("utils/listPreferences.ts");
+  const cols = [
+    { prop: "traceId" },
+    { prop: "uri" },
+    { label: "状态" },
+    { label: "新增" }
+  ];
+  assert.deepEqual(
+    orderColumns(cols, ["状态", "undefined", "undefined", "状态", "旧列"]),
+    [cols[2], cols[0], cols[1], cols[3]]
+  );
+});

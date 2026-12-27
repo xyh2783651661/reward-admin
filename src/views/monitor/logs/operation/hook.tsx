@@ -1,3 +1,4 @@
+import { usePageSize } from "@/hooks/usePageSize";
 import { getErrorMessage, resultData } from "@/utils/error";
 import dayjs from "dayjs";
 import {
@@ -170,6 +171,7 @@ export function useOperationLog(_tableRef?: Ref) {
   const pagePath = route.path;
   const execution = () =>
     typeof route.query.executionId === "string" ? route.query.executionId : "";
+  const { initialSize, saveSize } = usePageSize(10);
   const form = reactive<TaskLogPageReq>({
     executionId: execution(),
     taskName:
@@ -181,7 +183,7 @@ export function useOperationLog(_tableRef?: Ref) {
     triggerType: "",
     timeRange: ["", ""],
     current: 1,
-    size: 10
+    size: initialSize
   });
   const dataList = ref<TaskLogListItem[]>([]);
   const loading = ref(true);
@@ -195,7 +197,7 @@ export function useOperationLog(_tableRef?: Ref) {
 
   const pagination = reactive<PaginationProps>({
     total: 0,
-    pageSize: 10,
+    pageSize: form.size,
     currentPage: 1,
     background: true
   });
@@ -253,6 +255,7 @@ export function useOperationLog(_tableRef?: Ref) {
     {
       label: "耗时",
       prop: "timeCost",
+      sortable: true,
       minWidth: 120,
       align: "left",
       cellRenderer: ({ row }) => renderCost(row)
@@ -321,6 +324,7 @@ export function useOperationLog(_tableRef?: Ref) {
   }
 
   function handleSizeChange(val: number) {
+    saveSize(val);
     form.size = val;
     form.current = 1;
     onSearch();

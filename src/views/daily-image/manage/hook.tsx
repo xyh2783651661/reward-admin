@@ -1,3 +1,4 @@
+import { usePageSize } from "@/hooks/usePageSize";
 import { invertPage } from "./selection";
 import { getErrorMessage, resultData } from "@/utils/error";
 import { h, ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
@@ -38,16 +39,20 @@ export type GridDensity = "large" | "medium" | "small";
 
 const DENSITY_STORAGE_KEY = "daily-image-grid-density";
 
+import { useRoute } from "vue-router";
 export function useDailyImage() {
+  const route = useRoute(),
+    path = route.path;
   // ========== 列表与查询 ==========
   const loading = ref(true);
   const dataList = ref<DailyImageItem[]>([]);
 
+  const { initialSize, saveSize } = usePageSize(30);
   const form = reactive({
     source: "",
     duplicates: false,
     current: 1,
-    size: 30
+    size: initialSize
   });
 
   const sourceOptions = ref<Array<{ value: any; label: string }>>([]);
@@ -114,6 +119,7 @@ export function useDailyImage() {
   }
 
   function handleSizeChange(val: number) {
+    saveSize(val);
     form.size = val;
     form.current = 1;
     onSearch();
@@ -661,7 +667,34 @@ export function useDailyImage() {
     }
   }
 
+  let incoming = 0;
+  async function fromSearch() {
+    const request = ++incoming;
+    const id = Number(route.query.imageId);
+    if (route.path !== path || !Number.isSafeInteger(id) || id <= 0) return;
+    const initial = detailSeq;
+    try {
+      const image = resultData(await getDailyImageDetail(id));
+      if (request !== incoming || initial !== detailSeq || route.path !== path)
+        return;
+      if (!image) throw new Error("图片不存在");
+      drawerItem.value = image;
+      drawerDetail.value = image;
+      drawerVisible.value = true;
+      remarkDraft.value = image.remark || "";
+    } catch (e) {
+      if (request === incoming) message(getErrorMessage(e), { type: "error" });
+    }
+  }
+  watch(
+    () => route.fullPath,
+    () => {
+      if (drawerVisible.value) closeDrawer();
+      void fromSearch();
+    }
+  );
   onMounted(() => {
+    void fromSearch();
     window.addEventListener("keydown", handleDrawerKeydown);
     onSearch();
     loadSourceOptions();

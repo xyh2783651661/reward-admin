@@ -1,3 +1,4 @@
+import { usePageSize } from "@/hooks/usePageSize";
 import { ref, reactive, computed } from "vue";
 import { formatDuration } from "@/utils/format";
 import { getErrorMessage, resultData } from "@/utils/error";
@@ -53,6 +54,7 @@ export function usePublishRecord() {
   const dataList = ref<PublishRecord[]>([]);
   const platforms = ref<PublishPlatform[]>([]);
 
+  const { initialSize, saveSize } = usePageSize(10);
   const form = reactive({
     dateRange: [] as string[],
     platformCode: "",
@@ -60,7 +62,7 @@ export function usePublishRecord() {
     errorType: "",
     packageId: undefined as number | undefined,
     current: 1,
-    size: 10
+    size: initialSize
   });
 
   // 筛选与分页同步到 URL：刷新还原、链接分享；外部跳入由页面的 route watcher 处理
@@ -86,7 +88,7 @@ export function usePublishRecord() {
 
   const pagination = reactive<PaginationProps>({
     total: 0,
-    pageSize: 10,
+    pageSize: form.size,
     currentPage: 1,
     background: true
   });
@@ -250,6 +252,7 @@ export function usePublishRecord() {
   }
 
   function handleSizeChange(val: number) {
+    saveSize(val);
     form.size = val;
     form.current = 1;
     onSearch();
@@ -432,6 +435,7 @@ export function usePublishRecord() {
     {
       label: "耗时",
       prop: "durationMs",
+      sortable: true,
       width: 90,
       align: "right",
       cellRenderer: ({ row }) => (

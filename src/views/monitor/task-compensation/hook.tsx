@@ -1,5 +1,6 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
-import { computed, h, onMounted, reactive, ref } from "vue";
+import { useRoute } from "vue-router";
+import { computed, h, onMounted, reactive, ref, watch } from "vue";
 import { resultData, getErrorMessage } from "@/utils/error";
 import { ElMessageBox } from "element-plus";
 import {
@@ -27,7 +28,16 @@ export function useTaskCompensation(refresh: () => void) {
   const submitting = reactive(new Set<string>());
   const loading = ref(true);
   const taskList = ref<TaskMetadata[]>([]);
-  const keyword = ref("");
+  const route = useRoute(),
+    path = route.path;
+  const keyword = ref(String(route.query.taskCode || ""));
+  watch(
+    () => route.fullPath,
+    () => {
+      if (route.path === path)
+        keyword.value = String(route.query.taskCode || "");
+    }
+  );
 
   /** 任务量级只有几十条，直接在前端过滤，不再走后端 */
   const filteredList = computed(() => {
