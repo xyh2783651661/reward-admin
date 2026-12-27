@@ -1,6 +1,6 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
 import { computed, h, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { resultData, getErrorMessage } from "@/utils/error";
 import { ElMessageBox } from "element-plus";
 import {
   getCompensableTasks,
@@ -23,8 +23,8 @@ const STATUS_TYPE: Record<string, "success" | "warning" | "error"> = {
   ERROR: "error"
 };
 
-export function useTaskCompensation() {
-  const router = useRouter();
+export function useTaskCompensation(refresh: () => void) {
+  const submitting = reactive(new Set<string>());
   const loading = ref(true);
   const taskList = ref<TaskMetadata[]>([]);
   const keyword = ref("");
@@ -120,17 +120,9 @@ export function useTaskCompensation() {
 
     if (res?.status === "EXECUTED") {
       if (isAsync) {
-        ElMessageBox.confirm(
-          `任务「${task.name}」已提交异步执行。异步模式下无法立即拿到结果，需前往任务执行日志查看。`,
-          "已提交",
-          {
-            confirmButtonText: "前往日志",
-            cancelButtonText: "知道了",
-            type: "success"
-          }
-        )
-          .then(() => router.push("/log/operation"))
-          .catch(() => {});
+        message(task.name + "已提交补偿，可在上方跟踪本次执行", {
+          type: "info"
+        });
       } else {
         message(`执行完成，耗时 ${res.timeCostMs ?? 0} ms`, {
           type: "success"
@@ -173,11 +165,16 @@ export function useTaskCompensation() {
         width: 320
       },
       beforeSure: async (done, { closeLoading }) => {
+        if (submitting.has(task.code)) {
+          closeLoading?.();
+          return;
+        }
+        submitting.add(task.code);
         const isAsync = payload.async !== false;
         try {
-          const { data } = await triggerTaskCompensation(task.code, {
-            ...payload
-          });
+          const data = resultData(
+            await triggerTaskCompensation(task.code, { ...payload })
+          );
 
           // 依赖未满足时，给用户一条「自动修复并重试」的捷径，省得手动改开关再来一遍
           if (data?.status === "DEPENDENCY_FAILED" && !payload.autoFix) {
@@ -195,8 +192,9 @@ export function useTaskCompensation() {
                 ...payload,
                 autoFix: true
               });
-              handleResult(retry.data, task, isAsync);
-            } catch {
+              handleResult(resultData(retry), task, isAsync);
+            } catch (e) {
+              if (e !== "cancel" && e !== "close") throw e;
               // 用户取消重试，保留原始提示
               handleResult(data, task, isAsync);
             }
@@ -206,8 +204,12 @@ export function useTaskCompensation() {
 
           done();
         } catch (error) {
-          message(error?.msg ?? "触发失败，请稍后重试", { type: "error" });
+          message(getErrorMessage(error, "提交结果未知，请先核对任务日志"), {
+            type: "error"
+          });
         } finally {
+          submitting.delete(task.code);
+          refresh();
           closeLoading?.();
         }
       }
@@ -240,6 +242,7 @@ export function useTaskCompensation() {
     loading,
     keyword,
     taskList,
+    submitting,
     filteredList,
     columns,
     onSearch,

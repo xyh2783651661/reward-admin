@@ -43,8 +43,7 @@ export interface TaskCompensationTriggerReq {
  * - NOT_FOUND 任务码不存在
  * - ERROR 执行异常
  *
- * 注：后端 TriggerResult 注释里还声明了 LOCK_BUSY，但当前实现并未产出该状态，
- * 这里一并保留以便后端补齐后前端无需改动。
+ * LOCK_BUSY 同一任务已在补偿或未获得执行锁。
  */
 export type TriggerStatus =
   | "EXECUTED"
@@ -88,7 +87,23 @@ export const triggerTaskCompensation = (
 ) => {
   return http.request<ApiResult<TriggerResult>>(
     "post",
-    `/api/admin/tasks/${code}/trigger`,
+    `/api/admin/tasks/${encodeURIComponent(code)}/trigger`,
     { data }
   );
 };
+
+export type CompensationRun = {
+  id: string;
+  code: string;
+  status: string;
+  started: number;
+  ended?: number;
+  executionId?: string;
+  steps: number;
+  failedSteps: number;
+};
+export const getCompensationRuns = () =>
+  http.request<ApiResult<CompensationRun[]>>(
+    "get",
+    "/api/admin/tasks/runs/recent"
+  );

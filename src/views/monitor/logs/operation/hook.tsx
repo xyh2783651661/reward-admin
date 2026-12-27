@@ -1,4 +1,4 @@
-import { getErrorMessage } from "@/utils/error";
+import { getErrorMessage, resultData } from "@/utils/error";
 import dayjs from "dayjs";
 import {
   getOperationLogsList,
@@ -9,7 +9,15 @@ import {
 import type { TaskLogListItem, TaskLogPageReq } from "@/api/logs";
 import { useDownload } from "@/hooks/useDownload";
 import type { PaginationProps } from "@pureadmin/table";
-import { type Ref, reactive, ref, onMounted, toRaw, computed } from "vue";
+import {
+  type Ref,
+  reactive,
+  ref,
+  onMounted,
+  watch,
+  toRaw,
+  computed
+} from "vue";
 import { useRoute } from "vue-router";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { addDialog } from "@/components/ReDialog/index";
@@ -159,7 +167,11 @@ function renderNode(row: TaskLogListItem) {
 
 export function useOperationLog(_tableRef?: Ref) {
   const route = useRoute();
+  const pagePath = route.path;
+  const execution = () =>
+    typeof route.query.executionId === "string" ? route.query.executionId : "";
   const form = reactive<TaskLogPageReq>({
+    executionId: execution(),
     taskName:
       typeof route.query.taskName === "string" ? route.query.taskName : "",
     classMethod: "",
@@ -330,14 +342,15 @@ export function useOperationLog(_tableRef?: Ref) {
       // 空串没有筛选语义，去掉后请求体更干净，也避免后端把 "" 当成有效条件
       if (!payload.status) delete payload.status;
       if (!payload.triggerType) delete payload.triggerType;
-      const { data } = await getOperationLogsList(payload);
+      const data = resultData(await getOperationLogsList(payload));
       if (searchId !== latestSearchId) return;
       dataList.value = (data.records ?? []) as TaskLogListItem[];
       pagination.total = data.total;
       pagination.pageSize = data.size;
       pagination.currentPage = data.current;
-    } catch {
+    } catch (e) {
       if (searchId !== latestSearchId) return;
+      message(getErrorMessage(e, "任务日志查询失败"), { type: "error" });
       dataList.value = [];
       pagination.total = 0;
     } finally {
@@ -370,12 +383,26 @@ export function useOperationLog(_tableRef?: Ref) {
   const resetForm = formEl => {
     if (!formEl) return;
     formEl.resetFields();
+    Object.assign(form, {
+      executionId: "",
+      taskName: "",
+      classMethod: "",
+      status: "",
+      triggerType: "",
+      timeRange: []
+    });
     form.current = 1;
     onSearch();
   };
 
   // 搜索区字段配置：状态 / 触发方式优先于调用方法展示
   const searchFields = computed<SearchField[]>(() => [
+    {
+      prop: "executionId",
+      label: "执行 ID",
+      type: "input",
+      placeholder: "精确匹配执行 ID"
+    },
     {
       prop: "taskName",
       label: "任务名",
@@ -424,6 +451,29 @@ export function useOperationLog(_tableRef?: Ref) {
     }
   ]);
 
+  watch(
+    () => route.fullPath,
+    () => {
+      if (route.path !== pagePath) return;
+      if (
+        !execution() &&
+        !form.executionId &&
+        !route.query.taskName &&
+        !route.query.status
+      )
+        return;
+      Object.assign(form, {
+        executionId: execution(),
+        taskName: String(route.query.taskName || ""),
+        status: String(route.query.status || ""),
+        current: 1,
+        classMethod: "",
+        triggerType: "",
+        timeRange: []
+      });
+      void onSearch();
+    }
+  );
   onMounted(() => {
     onSearch();
     loadFilterOptions();

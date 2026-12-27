@@ -11,14 +11,25 @@ defineOptions({
   name: "TaskCompensation"
 });
 
+import RecentRuns from "./RecentRuns.vue";
+const recent = ref<InstanceType<typeof RecentRuns>>();
 const tableRef = ref();
 
-const { loading, keyword, filteredList, columns, onSearch, openTriggerDialog } =
-  useTaskCompensation();
+const {
+  loading,
+  taskList,
+  submitting,
+  keyword,
+  filteredList,
+  columns,
+  onSearch,
+  openTriggerDialog
+} = useTaskCompensation(() => recent.value?.refresh());
 </script>
 
 <template>
   <div class="main">
+    <RecentRuns ref="recent" :tasks="taskList" />
     <PureTableBar title="定时任务补偿" :columns="columns" @refresh="onSearch">
       <template #buttons>
         <el-input
@@ -36,7 +47,7 @@ const { loading, keyword, filteredList, columns, onSearch, openTriggerDialog } =
           row-key="code"
           align-whole="center"
           showOverflowTooltip
-          table-layout="auto"
+          table-layout="fixed"
           :loading="loading"
           :size="size"
           adaptive
@@ -55,11 +66,21 @@ const { loading, keyword, filteredList, columns, onSearch, openTriggerDialog } =
               link
               type="primary"
               :size="size"
-              :disabled="!row.compensable"
+              :disabled="
+                !row.compensable ||
+                submitting.has(row.code) ||
+                recent?.running(row.code)
+              "
               :icon="useRenderIcon(RiPlayCircleLine)"
               @click="openTriggerDialog(row)"
             >
-              {{ row.compensable ? "触发补偿" : "已禁用" }}
+              {{
+                recent?.running(row.code) || submitting.has(row.code)
+                  ? "补偿中"
+                  : row.compensable
+                    ? "触发补偿"
+                    : "已禁用"
+              }}
             </el-button>
           </template>
 

@@ -65,3 +65,21 @@ test("发布检查覆盖未生成、未提交、正文字数和重复标签", ()
     ["未生成", "有未保存的修改", "正文字数不符合要求", "标签重复"]
   );
 });
+
+test("异步任务在实际结束前仍禁用再次触发，区分未获锁与部分成功", () => {
+  const { runLabel, isRunning } = load(
+    "views/monitor/task-compensation/runs.ts"
+  );
+  const job = { code: "example", status: "SUCCESS" };
+  assert.equal(runLabel(job), "执行中");
+  assert.equal(isRunning([job], "example"), true);
+  assert.equal(isRunning([{ ...job, ended: 100 }], "example"), false);
+  assert.equal(
+    runLabel({ ...job, status: "LOCKED", ended: 100 }),
+    "未获锁，未执行"
+  );
+  assert.equal(
+    runLabel({ ...job, status: "PARTIAL_SUCCESS", ended: 100 }),
+    "部分成功"
+  );
+});
