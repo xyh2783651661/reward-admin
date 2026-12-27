@@ -165,3 +165,25 @@ export const getBatchDownloadLinks = (ids: number[]) => {
     headers: { "Content-Type": "application/json" }
   });
 };
+
+export type ImageReferences = {
+  packages: number[];
+  recent: { channel: string; bizType?: string; time: string }[];
+};
+export const imageReferences = (id: number) =>
+  http.request<ApiResult<ImageReferences>>(
+    "get",
+    "/api/daily-images/" + id + "/references"
+  );
+export const trashedImages = (current: number) =>
+  http.request<ApiPageResult<DailyImage>>("get", "/api/daily-images/trash", {
+    params: { current, size: 20 }
+  });
+export const restoreImages = (ids: number[]) =>
+  http.request<ApiResult<number>>("post", "/api/daily-images/trash/restore", {
+    data: ids
+  });
+export const batchImageRemark = (ids: number[], remark: string) =>
+  http.request<ApiResult<number>>("put", "/api/daily-images/batch/remark", {
+    data: { ids, remark }
+  });

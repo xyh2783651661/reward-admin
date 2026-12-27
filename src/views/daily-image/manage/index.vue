@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ImageUsage from "./ImageUsage.vue";
+import ImageTrash from "./ImageTrash.vue";
 import { ReSelect } from "@/components/ReSelect";
 import { computed, ref, reactive, watch } from "vue";
 import { useDailyImage } from "./hook";
@@ -42,7 +44,9 @@ const {
   density,
   setDensity,
   // 选中
+  selectedIds,
   selectedCount,
+  batchRemark,
   hasSelection,
   isAllSelected,
   isIndeterminate,
@@ -132,6 +136,13 @@ const gridStyle = computed(() => {
 });
 
 /** 详情展示数据源：优先用详情接口数据，加载中/失败时回退到列表项（列表接口同样返回完整实体） */
+const trash = ref<InstanceType<typeof ImageTrash>>();
+const basket = ref(false);
+const hiddenCount = computed(
+  () =>
+    selectedIds.value.filter(id => !dataList.value.some(i => i.id === id))
+      .length
+);
 const detail = computed(() => drawerDetail.value ?? drawerItem.value);
 
 /** 非空判断（用于字段行显隐） */
@@ -388,6 +399,12 @@ function uploadStatusLabel(status: string) {
         />
       </div>
       <div class="toolbar__right">
+        <el-checkbox v-model="form.duplicates" @change="handleSourceChange"
+          >只看重复图</el-checkbox
+        >
+        <el-button v-perms="'dailyImage:manage:delete'" @click="trash?.open()"
+          >回收站</el-button
+        >
         <el-segmented
           :model-value="density"
           :options="densityOptions"
@@ -412,6 +429,32 @@ function uploadStatusLabel(status: string) {
       </div>
     </div>
 
+    <ImageTrash ref="trash" @restored="onSearch" />
+    <el-alert
+      v-if="form.duplicates"
+      title="按文件指纹分组，同组显示相同编号。仅识别已有指纹的原图，尚未比对的旧图在目录同步时补齐。"
+      type="info"
+      :closable="false"
+    />
+    <el-drawer
+      v-model="basket"
+      title="已选图片"
+      size="min(500px,100%)"
+      append-to-body
+    >
+      <el-empty v-if="!selectedCount" description="暂无选中图片" />
+      <div class="chosen-list">
+        <button
+          v-for="id in selectedIds"
+          :key="id"
+          type="button"
+          :aria-label="'取消选择图片 ' + id"
+          @click="toggleSelect(id)"
+        >
+          <img :src="thumb(id)" loading="lazy" alt="" /> #{{ id }} · 移除
+        </button>
+      </div>
+    </el-drawer>
     <!-- 浮动批量操作条（仅选中时出现） -->
     <Transition name="slide-down">
       <div v-if="hasSelection" class="batch-bar">
@@ -422,7 +465,16 @@ function uploadStatusLabel(status: string) {
             aria-label="全选本页"
             @change="toggleSelectAll"
           />
-          <span class="batch-bar__count">已选 {{ selectedCount }} 张</span>
+          <el-button
+            class="batch-bar__count"
+            link
+            type="primary"
+            @click="basket = true"
+            >已选 {{ selectedCount }} 张{{
+              hiddenCount ? "（其他页 " + hiddenCount + " 张）" : ""
+            }}
+            · 查看</el-button
+          >
           <el-button text size="small" @click="selectAllOnPage">
             全选本页
           </el-button>
@@ -434,6 +486,9 @@ function uploadStatusLabel(status: string) {
           </el-button>
         </div>
         <div class="batch-bar__right">
+          <el-button :disabled="batchDeleteLoading" @click="batchRemark"
+            >批量备注</el-button
+          >
           <el-dropdown
             :disabled="downloadActionLoading"
             @command="handleDownloadCommand"
@@ -462,7 +517,7 @@ function uploadStatusLabel(status: string) {
             :icon="useRenderIcon(Delete)"
             @click="handleBatchDelete"
           >
-            删除
+            移入回收站
           </el-button>
         </div>
       </div>
@@ -591,6 +646,12 @@ function uploadStatusLabel(status: string) {
           <!-- 底部信息 -->
           <div class="image-card__footer">
             <div class="image-card__footer-top">
+              <el-tag
+                v-if="form.duplicates && item.fileHash"
+                size="small"
+                :title="item.fileHash"
+                >{{ item.fileHash.slice(0, 8) }}</el-tag
+              >
               <span class="image-card__name">
                 {{ item.originalName || `图片 #${item.id}` }}
               </span>
@@ -685,6 +746,7 @@ function uploadStatusLabel(status: string) {
           </el-button>
         </div>
 
+        <ImageUsage v-if="drawerVisible && drawerItem" :id="drawerItem.id" />
         <!-- 分组信息 -->
         <div class="drawer-body__section">
           <el-collapse v-model="activeGroups" class="drawer-body__collapse">
@@ -1084,7 +1146,7 @@ function uploadStatusLabel(status: string) {
             :icon="useRenderIcon(Delete)"
             @click="handleDelete(drawerItem)"
           >
-            删除
+            移入回收站
           </el-button>
         </div>
       </div>
@@ -1392,8 +1454,34 @@ function uploadStatusLabel(status: string) {
   color: var(--el-color-primary);
 }
 
+.chosen-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 12px;
+}
+
+.chosen-list button {
+  padding: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+  cursor: pointer;
+  background: var(--el-fill-color-light);
+  border: 0;
+  border-radius: 8px;
+}
+
+.chosen-list img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 6px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
 .batch-bar__right {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }

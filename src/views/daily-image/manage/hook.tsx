@@ -1,3 +1,4 @@
+import { invertPage } from "./selection";
 import { getErrorMessage, resultData } from "@/utils/error";
 import { h, ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import { message } from "@/utils/message";
@@ -5,6 +6,7 @@ import { DownloadError, useDownload, saveDownload } from "@/hooks/useDownload";
 import { ElMessageBox, ElNotification } from "element-plus";
 import { openImageViewer } from "@/components/ReImageViewer";
 import {
+  batchImageRemark,
   getDailyImagePage,
   getDailyImageDetail,
   uploadDailyImage,
@@ -43,6 +45,7 @@ export function useDailyImage() {
 
   const form = reactive({
     source: "",
+    duplicates: false,
     current: 1,
     size: 30
   });
@@ -67,7 +70,6 @@ export function useDailyImage() {
       clearTimeout(debounce);
       ++searchSeq;
       form.current = 1;
-      clearSelection();
       loading.value = true;
       if (!text) void onSearch();
       else debounce = setTimeout(onSearch, 300);
@@ -92,9 +94,7 @@ export function useDailyImage() {
         form.current = Math.max(1, Math.ceil(Number(data.total) / form.size));
         if (form.current < Number(data.current)) return onSearch();
       }
-      selectedIds.value = selectedIds.value.filter(id =>
-        dataList.value.some(item => item.id === id)
-      );
+      lastToggledId.value = null;
       pagination.total = Number(data.total);
       pagination.pageSize = Number(data.size ?? form.size);
       pagination.currentPage = Number(data.current ?? form.current);
@@ -102,7 +102,6 @@ export function useDailyImage() {
       if (seq !== searchSeq) return;
       loadError.value = getErrorMessage(e, "图片加载失败");
       dataList.value = [];
-      selectedIds.value = [];
       pagination.total = 0;
     } finally {
       if (seq === searchSeq) loading.value = false;
@@ -150,7 +149,8 @@ export function useDailyImage() {
   );
 
   const isIndeterminate = computed(
-    () => hasSelection.value && !isAllSelected.value
+    () =>
+      dataList.value.some(item => isSelected(item.id)) && !isAllSelected.value
   );
 
   function isSelected(id: number) {
@@ -199,10 +199,11 @@ export function useDailyImage() {
   }
 
   function invertSelection() {
-    const selected = new Set(selectedIds.value);
-    selectedIds.value = dataList.value
-      .filter(item => !selected.has(item.id))
-      .map(item => item.id);
+    selectedIds.value = invertPage(
+      selectedIds.value,
+      dataList.value.map(item => item.id)
+    );
+    lastToggledId.value = null;
   }
 
   function clearSelection() {
@@ -502,60 +503,70 @@ export function useDailyImage() {
   const batchDeleteLoading = ref(false);
 
   async function handleDelete(item: DailyImageItem) {
-    try {
-      await ElMessageBox.confirm(
-        `是否确认删除「${item.originalName || `图片 #${item.id}`}」？`,
-        "删除确认",
-        {
-          confirmButtonText: "删除",
-          cancelButtonText: "取消",
-          type: "warning"
-        }
-      );
-      const result = await deleteDailyImage(item.id);
-      if (result.code === 200) {
-        message("删除成功", { type: "success" });
-        if (drawerItem.value?.id === item.id) closeDrawer();
-        selectedIds.value = selectedIds.value.filter(id => id !== item.id);
-        onSearch();
-      }
-    } catch {
-      // cancelled
-    }
+    return moveToTrash([item.id], item.originalName);
   }
-
   async function handleBatchDelete() {
-    if (!hasSelection.value) {
-      message("请先选择要删除的图片", { type: "warning" });
-      return;
-    }
+    return moveToTrash([...selectedIds.value]);
+  }
+  function validateBatch(ids: number[]) {
+    if (ids.length > 0 && ids.length <= 200) return true;
+    message("每次请选择 1 至 200 张图片", { type: "warning" });
+    return false;
+  }
+  async function moveToTrash(ids: number[], name?: string) {
+    if (!validateBatch(ids) || batchDeleteLoading.value) return;
+    const hidden = ids.filter(
+      id => !dataList.value.some(i => i.id === id)
+    ).length;
     try {
       await ElMessageBox.confirm(
-        `是否确认删除选中的 ${selectedCount.value} 张图片？删除后不可恢复。`,
-        "批量删除确认",
+        "移入回收站后可恢复。已被内容包引用的图片会阻止本次操作。" +
+          (hidden ? "其中有 " + hidden + " 张不在当前页。" : ""),
+        name ? "移入回收站 · " + name : "移入回收站 · " + ids.length + " 张",
         {
-          confirmButtonText: "删除",
+          confirmButtonText: "移入回收站",
           cancelButtonText: "取消",
           type: "warning"
         }
       );
       batchDeleteLoading.value = true;
-      const result = await batchDeleteDailyImage(selectedIds.value);
-      if (result.code === 200) {
-        message(`删除成功，共删除 ${result.data} 张图片`, { type: "success" });
-        if (
-          drawerItem.value &&
-          selectedIds.value.includes(drawerItem.value.id)
-        ) {
-          closeDrawer();
+      if (ids.length === 1) resultData(await deleteDailyImage(ids[0]));
+      else resultData(await batchDeleteDailyImage(ids));
+      message("已移入回收站", { type: "success" });
+      if (drawerItem.value && ids.includes(drawerItem.value.id)) closeDrawer();
+      selectedIds.value = selectedIds.value.filter(id => !ids.includes(id));
+      await onSearch();
+    } catch (e) {
+      if (e !== "cancel" && e !== "close")
+        message(getErrorMessage(e, "移入回收站失败"), { type: "error" });
+    } finally {
+      batchDeleteLoading.value = false;
+    }
+  }
+  async function batchRemark() {
+    const ids = [...selectedIds.value];
+    if (!validateBatch(ids) || batchDeleteLoading.value) return;
+    try {
+      const { value } = await ElMessageBox.prompt(
+        "将覆盖选中图片的原备注，包括其他页面的选中项。",
+        "批量备注 · " + ids.length + " 张",
+        {
+          inputType: "textarea",
+          inputValidator: text =>
+            (Boolean(text?.trim()) && text.length <= 500) ||
+            "请输入 1 至 500 字备注",
+          confirmButtonText: "保存备注",
+          cancelButtonText: "取消"
         }
-        clearSelection();
-        onSearch();
-      } else {
-        message(result.msg || "删除失败", { type: "error" });
-      }
-    } catch {
-      // cancelled
+      );
+      batchDeleteLoading.value = true;
+      resultData(await batchImageRemark(ids, value.trim()));
+      message("已更新 " + ids.length + " 张图片的备注", { type: "success" });
+      clearSelection();
+      await onSearch();
+    } catch (e) {
+      if (e !== "cancel" && e !== "close")
+        message(getErrorMessage(e), { type: "error" });
     } finally {
       batchDeleteLoading.value = false;
     }
@@ -729,6 +740,7 @@ export function useDailyImage() {
     handleDrop,
     clearUploadTasks,
     // 删除/下载
+    batchRemark,
     batchDeleteLoading,
     singleDownloadLoading,
     batchDownloadLoading,

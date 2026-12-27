@@ -83,3 +83,10 @@ test("异步任务在实际结束前仍禁用再次触发，区分未获锁与�
     "部分成功"
   );
 });
+
+test("反选只影响当前页，保留其它页选择", () => {
+  const { invertPage } = load("views/daily-image/manage/selection.ts");
+  const selected = [1, 2, 3, 9];
+  assert.deepEqual(invertPage(selected, [2, 3, 4, 5]), [1, 9, 4, 5]);
+  assert.deepEqual(selected, [1, 2, 3, 9]);
+});
