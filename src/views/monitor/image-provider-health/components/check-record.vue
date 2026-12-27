@@ -10,7 +10,11 @@ defineOptions({
   name: "ImageProviderCheckRecord"
 });
 
-const props = defineProps<{ initialProvider?: string }>();
+const props = defineProps<{
+  initialRange?: string[];
+  initialStatus?: string;
+  initialProvider?: string;
+}>();
 
 const emit = defineEmits<{ (e: "consumed"): void }>();
 
@@ -73,6 +77,8 @@ const searchFields = computed<SearchField[]>(() => [
   }
 ]);
 
+if (props.initialRange) form.createdTime = props.initialRange.slice();
+if (props.initialStatus) form.status = props.initialStatus;
 onMounted(() => {
   onSearch();
   if (props.initialProvider) emit("consumed");
@@ -86,7 +92,10 @@ onMounted(() => {
       :fields="searchFields"
       :loading="loading"
       :visible-count="5"
-      @search="onSearch"
+      @search="
+        form.current = 1;
+        onSearch();
+      "
       @reset="resetForm"
     />
 

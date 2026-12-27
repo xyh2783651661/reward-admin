@@ -1,4 +1,9 @@
-import { getErrorMessage } from "@/utils/error";
+import {
+  allProviders,
+  applyBatch,
+  type BatchRow
+} from "../../provider-health-shared/board";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { computed, reactive, ref, onMounted } from "vue";
 import { message } from "@/utils/message";
 import {
@@ -63,16 +68,17 @@ const REASON_LABEL_MAP: Record<string, string> = {
 
 export const getReasonLabel = createReasonLabelGetter(REASON_LABEL_MAP);
 
-export function getPoolLabel(pool?: string) {
-  if (pool === "ip-location-pool") return "IP 归属地";
-  if (pool === "reverse-geocode-pool") return "逆地理编码";
-  if (pool === "place-search-pool") return "POI 搜索";
-  return pool || "-";
-}
+import { poolLabel as getPoolLabel } from "../../provider-health-shared/trends";
+export { getPoolLabel };
 
 export function useGeoProviderStatus() {
   const dataList = ref<ProviderCardItem[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
+  const statsError = ref("");
+  const busyRow = computed(() =>
+    dataList.value.some(r => r._probing || r._toggling || r._resetting)
+  );
   /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
   const refreshing = ref(false);
   const lastUpdated = ref<number | null>(null);
@@ -164,10 +170,12 @@ export function useGeoProviderStatus() {
       const { data } =
         await getGeoProviderStatsOverview<GeoProviderStatsOverview>();
       if (statsId !== latestStatsId) return;
+      if (!data) throw new Error("概览数据为空");
       Object.assign(statsOverview, data);
+      statsError.value = "";
     } catch (error) {
       if (statsId !== latestStatsId) return;
-      message(getErrorMessage(error, "加载统计概览失败"), { type: "error" });
+      statsError.value = getErrorMessage(error, "加载统计概览失败");
     }
   }
 
@@ -189,12 +197,19 @@ export function useGeoProviderStatus() {
     if (lastUpdated.value == null) loading.value = true;
     refreshing.value = true;
     try {
-      const { data } = await getGeoProviderHealthPage<GeoProviderHealthItem>({
-        current: 1,
-        size: 100
-      });
+      const rows = await allProviders(
+        async current =>
+          resultData(
+            await getGeoProviderHealthPage<GeoProviderHealthItem>({
+              current,
+              size: 100
+            })
+          ),
+        () => searchId === latestSearchId
+      );
       if (searchId !== latestSearchId) return;
-      dataList.value = (data.records ?? []).map(item => ({
+      loadError.value = "";
+      dataList.value = rows.map(item => ({
         ...item,
         _probing: false,
         _resetting: false,
@@ -208,13 +223,10 @@ export function useGeoProviderStatus() {
         names.has(`${p.poolName}|${p.provider}`)
       );
       await loadStats();
-      lastUpdated.value = Date.now();
+      if (searchId === latestSearchId) lastUpdated.value = Date.now();
     } catch (error) {
       if (searchId !== latestSearchId) return;
-      console.error("加载地理来源健康数据失败", error);
-      // 静默刷新失败时保留已有卡片，只提示错误
-      if (lastUpdated.value == null) dataList.value = [];
-      message("加载地理来源健康数据失败", { type: "error" });
+      loadError.value = getErrorMessage(error, "来源加载失败");
     } finally {
       if (searchId === latestSearchId) {
         loading.value = false;
@@ -224,12 +236,24 @@ export function useGeoProviderStatus() {
   }
 
   async function onProbe(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
     row._probing = true;
     try {
-      const { data } = await probeGeoProvider<GeoProviderHealthItem>(
-        row.poolName as string,
-        row.provider
+      const data = resultData(
+        await probeGeoProvider<GeoProviderHealthItem>(
+          row.poolName as string,
+          row.provider
+        )
       );
+      if (!data?.provider) throw new Error("服务未返回最新状态，请刷新确认");
       Object.assign(row, data);
       message(`探测完成：${row.provider} ${getStatusLabel(row.status)}`, {
         type: row.status === "UP" ? "success" : "warning"
@@ -237,33 +261,43 @@ export function useGeoProviderStatus() {
       loadStats();
     } catch (error) {
       console.error("探测失败", error);
-      message("探测失败", { type: "error" });
+      message(getErrorMessage(error, "探测失败"), { type: "error" });
     } finally {
       row._probing = false;
     }
   }
 
   async function onToggleEnable(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
     const action = row.enabled ? "禁用" : "启用";
+    row._toggling = true;
     try {
       await ElMessageBox.confirm(
         `确认${action}来源 ${row.poolName}/${row.provider}？`,
         "提示",
         { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" }
       );
-      row._toggling = true;
+
       const api = row.enabled ? disableGeoProvider : enableGeoProvider;
-      const { data } = await api<GeoProviderHealthItem>(
-        row.poolName as string,
-        row.provider
+      const data = resultData(
+        await api<GeoProviderHealthItem>(row.poolName as string, row.provider)
       );
+      if (!data?.provider) throw new Error("服务未返回最新状态，请刷新确认");
       Object.assign(row, data);
       message(`${action}成功`, { type: "success" });
       loadStats();
     } catch (error) {
-      if (error !== "cancel") {
+      if (error !== "cancel" && error !== "close") {
         console.error(`${action}失败`, error);
-        message(`${action}失败`, { type: "error" });
+        message(getErrorMessage(error, `${action}失败`), { type: "error" });
       }
     } finally {
       row._toggling = false;
@@ -271,6 +305,16 @@ export function useGeoProviderStatus() {
   }
 
   async function onReset(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
+    row._resetting = true;
     try {
       await ElMessageBox.confirm(
         `确认重置 ${row.poolName}/${row.provider} 的熔断状态？`,
@@ -281,64 +325,48 @@ export function useGeoProviderStatus() {
           type: "warning"
         }
       );
-      row._resetting = true;
-      const { data } = await resetGeoProviderCircuit<GeoProviderHealthItem>(
-        row.poolName as string,
-        row.provider
+
+      const data = resultData(
+        await resetGeoProviderCircuit<GeoProviderHealthItem>(
+          row.poolName as string,
+          row.provider
+        )
       );
+      if (!data?.provider) throw new Error("服务未返回最新状态，请刷新确认");
       Object.assign(row, data);
       message("熔断已重置", { type: "success" });
       loadStats();
     } catch (error) {
-      if (error !== "cancel") {
+      if (error !== "cancel" && error !== "close") {
         console.error("重置熔断失败", error);
-        message("重置熔断失败", { type: "error" });
+        message(getErrorMessage(error, "重置熔断失败"), { type: "error" });
       }
     } finally {
       row._resetting = false;
     }
   }
 
-  function selectedItems() {
-    return selectedProviders.value.map(row => ({
-      poolName: row.poolName as string,
-      provider: row.provider
-    }));
-  }
-
   async function runBatch(action: "enable" | "disable" | "reset") {
-    if (!selectedProviders.value.length) {
-      message("请先勾选来源", { type: "warning" });
-      return;
-    }
-    const labelMap = {
-      enable: "批量启用",
-      disable: "批量禁用",
-      reset: "批量重置熔断"
-    } as const;
-    const label = labelMap[action];
-    try {
-      await ElMessageBox.confirm(
-        `确认对已选 ${selectedProviders.value.length} 个来源执行「${label}」？`,
-        "提示",
-        { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" }
-      );
-      batchWorking.value = true;
-      const providers = selectedItems();
-      if (action === "enable") await batchEnableGeoProviders(providers);
-      else if (action === "disable") await batchDisableGeoProviders(providers);
-      else await batchResetGeoProviders(providers);
-      message(`${label}成功`, { type: "success" });
-      clearSelection();
-      onSearch();
-    } catch (error) {
-      if (error !== "cancel") {
-        console.error(`${label}失败`, error);
-        message(`${label}失败`, { type: "error" });
-      }
-    } finally {
-      batchWorking.value = false;
-    }
+    if (refreshing.value || busyRow.value || loadError.value)
+      return message("请等待来源列表刷新成功后操作", { type: "warning" });
+    await applyBatch(
+      action,
+      selectedProviders,
+      batchWorking,
+      filteredList.value,
+      selected => {
+        const providers = selected.map(row => ({
+          provider: row.provider,
+          poolName: row.poolName as string
+        }));
+        if (action === "enable")
+          return batchEnableGeoProviders<BatchRow[]>(providers);
+        if (action === "disable")
+          return batchDisableGeoProviders<BatchRow[]>(providers);
+        return batchResetGeoProviders<BatchRow[]>(providers);
+      },
+      onSearch
+    );
   }
 
   onMounted(() => {
@@ -347,9 +375,15 @@ export function useGeoProviderStatus() {
 
   return {
     loading,
+    loadError,
+    statsError,
     refreshing,
     lastUpdated,
     keyword,
+    canRefresh: computed(
+      () => !busyRow.value && !batchWorking.value && !refreshing.value
+    ),
+    dataList,
     filteredList,
     statsOverview,
     statusFilter,

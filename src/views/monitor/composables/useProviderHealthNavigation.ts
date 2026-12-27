@@ -1,9 +1,11 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
-type ProviderHealthTab = "status" | "checkRecord" | "alertRecord";
+import type { RecordFilter } from "../provider-health-shared/trends";
+type ProviderHealthTab = "trend" | "status" | "checkRecord" | "alertRecord";
 
 export function useProviderHealthNavigation() {
   const activeTab = ref<ProviderHealthTab>("status");
+  const drill = ref<RecordFilter>();
   const activeProvider = ref("");
   const activePoolName = ref("");
   const pendingProvider = ref("");
@@ -14,6 +16,7 @@ export function useProviderHealthNavigation() {
     provider = "",
     poolName = ""
   ) {
+    drill.value = undefined;
     activeProvider.value = provider;
     activePoolName.value = poolName;
     pendingProvider.value = provider;
@@ -29,12 +32,18 @@ export function useProviderHealthNavigation() {
     setRecordContext("alertRecord", provider, poolName);
   }
 
+  function showDay(record: RecordFilter) {
+    gotoCheckRecord(record.provider, record.poolName);
+    drill.value = record;
+  }
+
   function consumeContext() {
     pendingProvider.value = "";
     pendingPoolName.value = "";
   }
 
   function clearProviderContext() {
+    drill.value = undefined;
     activeProvider.value = "";
     activePoolName.value = "";
     pendingProvider.value = "";
@@ -46,12 +55,19 @@ export function useProviderHealthNavigation() {
     activeTab.value = "status";
   }
 
-  function handleTabClick() {
-    clearProviderContext();
-  }
+  watch(
+    activeTab,
+    (tab, previous) => {
+      if (previous === "checkRecord" || previous === "alertRecord")
+        clearProviderContext();
+    },
+    { flush: "sync" }
+  );
 
   return {
     activeTab,
+    drill,
+    showDay,
     activeProvider,
     activePoolName,
     pendingProvider,
@@ -60,7 +76,6 @@ export function useProviderHealthNavigation() {
     gotoAlertRecord,
     consumeContext,
     clearProviderContext,
-    showStatus,
-    handleTabClick
+    showStatus
   };
 }

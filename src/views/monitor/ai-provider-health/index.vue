@@ -9,7 +9,8 @@ defineOptions({ name: "AiProviderHealth" });
 
 <template>
   <ProviderHealthShell
-    title="AI Provider 健康监控"
+    board="ai"
+    title="AI 供应商健康监控"
     description="集中查看模型服务的可用性、检测流水和告警状态。"
     :status-component="ProviderStatus"
     :check-component="CheckRecord"

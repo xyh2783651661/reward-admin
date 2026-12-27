@@ -137,3 +137,74 @@ test("旧列设置中的同名列、空标题和已移除的列不会覆盖其�
     [cols[2], cols[0], cols[1], cols[3]]
   );
 });
+
+const trendTools = load("views/monitor/provider-health-shared/trends.ts");
+const trendRow = {
+  provider: "same",
+  poolName: "ip-location-pool",
+  successCounts: [2, 0],
+  failCounts: [1, 0],
+  noResultCounts: [0, 3],
+  costCounts: [1, 0],
+  costTotalsMs: [100, 0]
+};
+const trendData = {
+  dates: ["2026-12-26", "2026-12-27"],
+  items: [
+    trendRow,
+    {
+      ...trendRow,
+      poolName: "place-search-pool",
+      successCounts: [9, 0],
+      failCounts: [3, 0],
+      noResultCounts: [1, 0],
+      costCounts: [9, 0],
+      costTotalsMs: [90, 0]
+    }
+  ]
+};
+test("按有效样本合并耗时，空结果单列，不用每日平均值再次取平均", () => {
+  const { summary, daily, rows } = trendTools.summarize(
+    trendTools.asTrend(trendData, 2),
+    "",
+    ""
+  );
+  assert.deepEqual(summary, {
+    total: 19,
+    success: 11,
+    failed: 4,
+    empty: 4,
+    average: 19,
+    rate: 26.67
+  });
+  assert.equal(rows[0].poolName, "place-search-pool");
+  assert.equal(daily[1].average, null);
+  assert.equal(daily[1].rate, null);
+});
+test("同名来源分池筛选，按天与整段查询的起止时间正确", () => {
+  const { rows, range } = trendTools.summarize(
+    trendData,
+    trendTools.sourceId(trendRow),
+    "2026-12-27"
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].empty, 3);
+  assert.deepEqual(range, ["2026-12-27 00:00:00", "2026-12-27 23:59:59"]);
+  assert.deepEqual(trendTools.summarize(trendData, "", "").range, [
+    "2026-12-26 00:00:00",
+    "2026-12-27 23:59:59"
+  ]);
+});
+test("拒绝残缺数据，空记录不伪造成功率", () => {
+  assert.throws(() => trendTools.asTrend(trendData, 7));
+  assert.throws(() =>
+    trendTools.asTrend(
+      { ...trendData, items: [{ ...trendRow, failCounts: [-1, 0] }] },
+      2
+    )
+  );
+  assert.equal(
+    trendTools.summarize({ ...trendData, items: [] }, "", "").summary.rate,
+    null
+  );
+});

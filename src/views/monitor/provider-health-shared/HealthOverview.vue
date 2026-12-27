@@ -22,6 +22,7 @@ export interface HealthOverviewStats {
 const props = withDefaults(
   defineProps<{
     stats: HealthOverviewStats;
+    providers: { enabled: boolean; status: string }[];
     filter: string;
     /** 「供应商」「来源」等实体称呼 */
     entityLabel?: string;
@@ -62,10 +63,18 @@ const segmentTotal = computed(() =>
 );
 
 /** 可用率只统计参与调度的（不含暂停） */
+const activeRows = computed(() =>
+  props.providers.filter(item => item.enabled && item.status !== "SUSPENDED")
+);
 const availability = computed(() => {
-  const active = segmentTotal.value - props.stats.suspendedCount;
-  if (active <= 0) return null;
-  return Math.round((props.stats.upCount / active) * 1000) / 10;
+  const active = activeRows.value.length;
+  if (!active) return null;
+  return (
+    Math.round(
+      (activeRows.value.filter(item => item.status === "UP").length / active) *
+        1000
+    ) / 10
+  );
 });
 
 const abnormalCount = computed(
@@ -73,18 +82,18 @@ const abnormalCount = computed(
 );
 
 const verdict = computed(() => {
-  if (segmentTotal.value === 0) return { text: "暂无数据", tone: "info" };
-  if (props.stats.downCount > 0)
-    return {
-      text: `${props.stats.downCount} 个${props.entityLabel}停机`,
-      tone: "danger"
-    };
-  if (props.stats.warnCount > 0)
-    return {
-      text: `${props.stats.warnCount} 个${props.entityLabel}预警`,
-      tone: "warning"
-    };
-  return { text: "全部运行正常", tone: "success" };
+  if (!props.providers.length) return { text: "暂无数据", tone: "info" };
+  if (!activeRows.value.length)
+    return { text: "无已启用且未暂停的来源", tone: "info" };
+  const down = activeRows.value.filter(row => row.status === "DOWN").length;
+  const warn = activeRows.value.filter(row => row.status === "WARN").length;
+  if (down)
+    return { text: down + " 个" + props.entityLabel + "停机", tone: "danger" };
+  if (warn)
+    return { text: warn + " 个" + props.entityLabel + "预警", tone: "warning" };
+  if (activeRows.value.some(row => row.status !== "UP"))
+    return { text: "存在未知状态", tone: "info" };
+  return { text: "启用中均正常", tone: "success" };
 });
 
 const failRate = computed(() => {
@@ -118,7 +127,7 @@ function onKeywordKeydown(event: KeyboardEvent) {
   <section class="health-overview" aria-label="健康概览">
     <div class="health-overview__summary">
       <div class="availability" :class="`is-${verdict.tone}`">
-        <span class="availability__label">当前可用率</span>
+        <span class="availability__label">启用中可用率</span>
         <span class="availability__value">
           <template v-if="availability != null">
             {{ availability }}<small>%</small>
@@ -203,7 +212,7 @@ function onKeywordKeydown(event: KeyboardEvent) {
           <dd>{{ stats.todayCheckCount.toLocaleString() }}</dd>
         </div>
         <div class="kpi">
-          <dt>今日失败率</dt>
+          <dt title="今日失败次数除以全部检测次数，含无结果">今日失败占比</dt>
           <dd :class="failRateTone">
             {{ failRate != null ? `${failRate}%` : "-" }}
             <small v-if="stats.todayFailCount">

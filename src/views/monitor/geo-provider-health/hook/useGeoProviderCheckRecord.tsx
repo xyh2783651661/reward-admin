@@ -1,4 +1,4 @@
-import { getErrorMessage } from "@/utils/error";
+import { resultData, getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
 import { reactive, ref, onMounted, toRaw, type Ref } from "vue";
 import { message } from "@/utils/message";
@@ -239,10 +239,9 @@ export function useGeoProviderCheckRecord(
     loading.value = true;
     try {
       const payload = buildRequest(toRaw(form));
-      const { data } =
-        await getGeoProviderCheckRecordPage<GeoProviderCheckRecordItem>(
-          payload
-        );
+      const data = resultData(
+        await getGeoProviderCheckRecordPage<GeoProviderCheckRecordItem>(payload)
+      );
       if (searchId !== latestSearchId) return;
       dataList.value = data.records ?? [];
       pagination.total = data.total ?? 0;
@@ -253,7 +252,7 @@ export function useGeoProviderCheckRecord(
       console.error("加载调用流水失败", error);
       dataList.value = [];
       pagination.total = 0;
-      message("加载调用流水失败", { type: "error" });
+      message(getErrorMessage(error, "加载调用流水失败"), { type: "error" });
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }
@@ -275,6 +274,12 @@ export function useGeoProviderCheckRecord(
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
+    form.createdTime = [];
+    form.status = "";
+    form.checkType = "";
+    form.provider = "";
+    form.reason = "";
+    form.poolName = "";
     form.current = 1;
     form.size = 10;
     onSearch();

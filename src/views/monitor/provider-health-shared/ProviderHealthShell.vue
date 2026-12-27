@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TrendPanel from "./TrendPanel.vue";
+import { poolLabel, type Board } from "./trends";
 import { computed } from "vue";
 import type { Component } from "vue";
 import { useProviderHealthNavigation } from "../composables/useProviderHealthNavigation";
@@ -17,6 +19,7 @@ defineOptions({ name: "ProviderHealthShell" });
  */
 const props = withDefaults(
   defineProps<{
+    board: Board;
     title: string;
     description?: string;
     statusComponent: Component;
@@ -30,6 +33,8 @@ const props = withDefaults(
 
 const {
   activeTab,
+  drill,
+  showDay,
   activeProvider,
   activePoolName,
   pendingProvider,
@@ -38,8 +43,7 @@ const {
   gotoAlertRecord,
   consumeContext,
   clearProviderContext,
-  showStatus,
-  handleTabClick
+  showStatus
 } = useProviderHealthNavigation();
 
 /** 仅 poolAware 页面向明细组件透传服务池，避免给其它页塞无效 attribute */
@@ -68,37 +72,47 @@ const alertRecordKey = computed(
         <p v-if="description">{{ description }}</p>
       </div>
       <el-button v-if="activeTab !== 'status'" plain @click="showStatus">
-        返回 Provider 状态
+        返回服务状态
       </el-button>
     </header>
 
-    <el-alert
-      v-if="activeProvider && activeTab !== 'status'"
-      type="info"
-      show-icon
-      :closable="false"
-      :title="`当前 Provider：${activeProvider}`"
-      description="当前列表已自动按该 Provider 筛选，可清除筛选查看全部记录。"
-      class="provider-context"
-    />
-
     <div
-      v-if="activeProvider && activeTab !== 'status'"
+      v-if="activeProvider && activeTab !== 'status' && activeTab !== 'trend'"
       class="provider-context-actions"
     >
-      <el-tag type="primary" effect="plain">{{ activeProvider }}</el-tag>
-      <el-button link type="primary" @click="clearProviderContext">
-        清除 Provider 筛选
-      </el-button>
+      <span>{{ drill ? "来自调用趋势" : "来自服务状态" }}</span>
+      <el-tag v-if="activePoolName">{{ poolLabel(activePoolName) }}</el-tag>
+      <el-tag>{{ activeProvider }}</el-tag>
+      <el-tag
+        v-if="drill?.status"
+        :type="drill.status === 'FAIL' ? 'danger' : 'warning'"
+        >{{ drill.status === "FAIL" ? "失败" : "无结果" }}</el-tag
+      >
+      <span v-if="drill"
+        >{{ drill.createdTime[0].slice(0, 10) }} 至
+        {{ drill.createdTime[1].slice(0, 10) }}</span
+      >
+      <el-button
+        v-if="drill"
+        link
+        type="primary"
+        @click="
+          clearProviderContext();
+          activeTab = 'trend';
+        "
+        >返回趋势</el-button
+      >
+      <el-button link type="primary" @click="clearProviderContext"
+        >清除筛选</el-button
+      >
     </div>
 
     <el-tabs
       v-model="activeTab"
       type="border-card"
       class="provider-health-tabs"
-      @tab-click="handleTabClick"
     >
-      <el-tab-pane label="Provider 状态" name="status">
+      <el-tab-pane label="服务状态" name="status">
         <component
           :is="statusComponent"
           v-if="activeTab === 'status'"
@@ -106,11 +120,20 @@ const alertRecordKey = computed(
           @view-alerts="gotoAlertRecord"
         />
       </el-tab-pane>
+      <el-tab-pane label="调用趋势" name="trend" lazy>
+        <TrendPanel
+          :board="board"
+          :active="activeTab === 'trend'"
+          @records="showDay"
+        />
+      </el-tab-pane>
       <el-tab-pane label="检测流水" name="checkRecord">
         <component
           :is="checkComponent"
           v-if="activeTab === 'checkRecord'"
           :key="checkRecordKey"
+          :initial-range="drill?.createdTime"
+          :initial-status="drill?.status"
           :initial-provider="pendingProvider"
           v-bind="poolBindings"
           @consumed="consumeContext"
@@ -135,6 +158,7 @@ const alertRecordKey = computed(
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 }
 
 .provider-health-header {
@@ -162,18 +186,17 @@ const alertRecordKey = computed(
   }
 }
 
-.provider-context {
-  border-radius: var(--ra-radius-lg);
-}
-
 .provider-context-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 0 4px;
 }
 
 .provider-health-tabs {
+  min-width: 0;
+
   :deep(.el-tabs__content) {
     padding: 15px;
   }

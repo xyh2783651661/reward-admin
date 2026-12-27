@@ -9,7 +9,8 @@ defineOptions({ name: "GeoProviderHealth" });
 
 <template>
   <ProviderHealthShell
-    title="地理 Provider 健康监控"
+    board="geo"
+    title="地理来源健康监控"
     description="按服务池追踪地理位置来源的健康状态和路由质量。"
     :status-component="ProviderStatus"
     :check-component="CheckRecord"

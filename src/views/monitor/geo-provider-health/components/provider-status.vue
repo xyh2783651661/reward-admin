@@ -22,9 +22,13 @@ const emit = defineEmits<{
 
 const {
   loading,
+  loadError,
+  statsError,
+  canRefresh,
   refreshing,
   lastUpdated,
   keyword,
+  dataList,
   filteredList,
   statsOverview,
   statusFilter,
@@ -48,9 +52,12 @@ const {
   countdown,
   now,
   resetCountdown
-} = useBoardAutoRefresh("geo", onSearch);
+} = useBoardAutoRefresh("geo", () => {
+  if (canRefresh.value) return onSearch();
+});
 
 function manualRefresh() {
+  if (!canRefresh.value) return;
   resetCountdown();
   onSearch();
 }
@@ -85,6 +92,7 @@ onMounted(() => {
       v-model:keyword="keyword"
       v-model:auto-refresh="autoRefresh"
       :stats="statsOverview"
+      :providers="dataList"
       :filter="statusFilter"
       entity-label="来源"
       :refreshing="refreshing"
@@ -96,13 +104,46 @@ onMounted(() => {
       @view-alerts="emit('view-alerts', '')"
     />
 
+    <el-alert
+      v-if="loadError || statsError"
+      show-icon
+      :closable="false"
+      :type="loadError ? 'error' : 'warning'"
+      :title="loadError || statsError"
+    >
+      <span>{{
+        loadError
+          ? lastUpdated
+            ? "刷新失败，保留上次列表。"
+            : "暂时无法加载来源。"
+          : "概览未更新，来源列表仍可查看。"
+      }}</span>
+      <el-button
+        link
+        type="primary"
+        :loading="refreshing"
+        @click="manualRefresh"
+        >重试</el-button
+      >
+    </el-alert>
     <Transition name="batch-slide">
       <div v-if="selectedCount > 0" class="batch-bar">
         <span class="batch-bar__info">已选 {{ selectedCount }} 个来源</span>
-        <el-button link type="primary" size="small" @click="selectAllVisible"
+        <el-button
+          link
+          type="primary"
+          :disabled="batchWorking"
+          size="small"
+          @click="selectAllVisible"
           >全选可见</el-button
         >
-        <el-button link size="small" @click="clearSelection">清空</el-button>
+        <el-button
+          link
+          :disabled="batchWorking"
+          size="small"
+          @click="clearSelection"
+          >清空</el-button
+        >
         <div class="batch-bar__spacer" />
         <el-button
           size="small"
@@ -148,7 +189,7 @@ onMounted(() => {
     </div>
 
     <el-empty
-      v-else-if="filteredList.length === 0"
+      v-else-if="!loadError && filteredList.length === 0"
       :description="
         statusFilter === 'all' && !keyword
           ? '暂无来源数据'
@@ -173,6 +214,7 @@ onMounted(() => {
       >
         <header class="provider-card__head">
           <el-checkbox
+            :disabled="batchWorking"
             :model-value="isSelected(item.provider, item.poolName)"
             :aria-label="`选择 ${item.poolName}/${item.provider}`"
             @change="() => toggleSelect(item.provider, item.poolName)"

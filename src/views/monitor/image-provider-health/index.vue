@@ -9,7 +9,8 @@ defineOptions({ name: "ImageProviderHealth" });
 
 <template>
   <ProviderHealthShell
-    title="图片 Provider 健康监控"
+    board="image"
+    title="图片来源健康监控"
     description="关注图片来源的可用性、调用质量和异常告警。"
     :status-component="ProviderStatus"
     :check-component="CheckRecord"

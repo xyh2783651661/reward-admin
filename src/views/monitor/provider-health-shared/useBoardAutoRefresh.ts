@@ -1,4 +1,11 @@
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  onActivated,
+  onDeactivated,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch
+} from "vue";
 
 const STORAGE_PREFIX = "provider-health:auto-refresh:";
 
@@ -19,29 +26,25 @@ export function useBoardAutoRefresh(
   const now = ref(Date.now());
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  function trigger() {
+  let next = Date.now() + intervalSeconds * 1000;
+  function resetCountdown() {
     countdown.value = intervalSeconds;
-    refresh();
+    next = Date.now() + intervalSeconds * 1000;
   }
 
   function tick() {
+    if (document.hidden) return;
     now.value = Date.now();
-    if (!enabled.value || document.hidden) return;
-    countdown.value -= 1;
-    if (countdown.value <= 0) trigger();
-  }
-
-  function onVisibilityChange() {
-    if (!document.hidden && enabled.value && countdown.value <= 0) trigger();
-  }
-
-  /** 手动刷新后重置倒计时，避免刚刷完又被自动刷新 */
-  function resetCountdown() {
-    countdown.value = intervalSeconds;
+    if (!enabled.value) return;
+    countdown.value = Math.max(0, Math.ceil((next - now.value) / 1000));
+    if (countdown.value === 0) {
+      resetCountdown();
+      refresh();
+    }
   }
 
   watch(enabled, value => {
-    countdown.value = intervalSeconds;
+    resetCountdown();
     try {
       localStorage.setItem(storageKey, value ? "1" : "0");
     } catch {
@@ -49,15 +52,21 @@ export function useBoardAutoRefresh(
     }
   });
 
-  onMounted(() => {
+  function start() {
+    if (timer != null) return;
     timer = setInterval(tick, 1000);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-  });
-
-  onBeforeUnmount(() => {
-    if (timer) clearInterval(timer);
-    document.removeEventListener("visibilitychange", onVisibilityChange);
-  });
+    document.addEventListener("visibilitychange", tick);
+    tick();
+  }
+  function stop() {
+    if (timer != null) clearInterval(timer);
+    timer = undefined;
+    document.removeEventListener("visibilitychange", tick);
+  }
+  onMounted(start);
+  onActivated(start);
+  onDeactivated(stop);
+  onBeforeUnmount(stop);
 
   return { enabled, countdown, now, resetCountdown };
 }

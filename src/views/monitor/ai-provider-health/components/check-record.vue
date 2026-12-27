@@ -22,6 +22,8 @@ defineOptions({
 
 const props = defineProps<{
   /** 跨 Tab 联动带入的供应商筛选 */
+  initialRange?: string[];
+  initialStatus?: string;
   initialProvider?: string;
 }>();
 
@@ -98,6 +100,8 @@ const searchFields = computed<SearchField[]>(() => [
   }
 ]);
 
+if (props.initialRange) form.createdTime = props.initialRange.slice();
+if (props.initialStatus) form.status = props.initialStatus;
 onMounted(() => {
   onSearch();
   if (props.initialProvider) emit("consumed");
@@ -111,7 +115,10 @@ onMounted(() => {
       v-model="form"
       :fields="searchFields"
       :loading="loading"
-      @search="onSearch"
+      @search="
+        form.current = 1;
+        onSearch();
+      "
       @reset="resetForm"
     />
 

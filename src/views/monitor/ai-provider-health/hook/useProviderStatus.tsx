@@ -1,4 +1,9 @@
-import { getErrorMessage } from "@/utils/error";
+import {
+  allProviders,
+  applyBatch,
+  type BatchRow
+} from "../../provider-health-shared/board";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { computed, reactive, ref } from "vue";
 import { message } from "@/utils/message";
 import {
@@ -57,6 +62,11 @@ export const getReasonLabel = createReasonLabelGetter(REASON_LABEL_MAP);
 export function useProviderStatus() {
   const dataList = ref<ProviderCardItem[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
+  const statsError = ref("");
+  const busyRow = computed(() =>
+    dataList.value.some(r => r._probing || r._toggling || r._queryingBalance)
+  );
   /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
   const refreshing = ref(false);
   const lastUpdated = ref<number | null>(null);
@@ -128,10 +138,12 @@ export function useProviderStatus() {
     try {
       const { data } = await getStatsOverview<StatsOverview>();
       if (statsId !== latestStatsId) return;
+      if (!data) throw new Error("概览数据为空");
       Object.assign(statsOverview, data);
+      statsError.value = "";
     } catch (error) {
       if (statsId !== latestStatsId) return;
-      message(getErrorMessage(error, "加载统计概览失败"), { type: "error" });
+      statsError.value = getErrorMessage(error, "加载统计概览失败");
     }
   }
 
@@ -143,13 +155,19 @@ export function useProviderStatus() {
     if (lastUpdated.value == null) loading.value = true;
     refreshing.value = true;
     try {
-      // 供应商数量有限，卡片看板一次性拉取全部��复用分页接口，size 放大）
-      const { data } = await getProviderHealthPage<ProviderHealthItem>({
-        current: 1,
-        size: 100
-      });
+      const rows = await allProviders(
+        async current =>
+          resultData(
+            await getProviderHealthPage<ProviderHealthItem>({
+              current,
+              size: 100
+            })
+          ),
+        () => searchId === latestSearchId
+      );
       if (searchId !== latestSearchId) return;
-      dataList.value = (data.records ?? []).map(item => ({
+      loadError.value = "";
+      dataList.value = rows.map(item => ({
         ...item,
         _probing: false,
         _queryingBalance: false,
@@ -161,13 +179,10 @@ export function useProviderStatus() {
         names.has(p)
       );
       await loadStats();
-      lastUpdated.value = Date.now();
+      if (searchId === latestSearchId) lastUpdated.value = Date.now();
     } catch (error) {
       if (searchId !== latestSearchId) return;
-      console.error("加载供应商健康数据失败", error);
-      // 静默刷新失败时保留已有卡片，只提示错误
-      if (lastUpdated.value == null) dataList.value = [];
-      message("加载供应商健康数据失败", { type: "error" });
+      loadError.value = getErrorMessage(error, "来源加载失败");
     } finally {
       if (searchId === latestSearchId) {
         loading.value = false;
@@ -177,9 +192,21 @@ export function useProviderStatus() {
   }
 
   async function onProbe(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
     row._probing = true;
     try {
-      const { data } = await probeProvider<ProviderHealthItem>(row.provider);
+      const data = resultData(
+        await probeProvider<ProviderHealthItem>(row.provider)
+      );
+      if (!data?.provider) throw new Error("服务未返回最新状态，请刷新确认");
       Object.assign(row, data);
       message(`探测完成：${row.provider} ${getStatusLabel(row.status)}`, {
         type: row.status === "UP" ? "success" : "warning"
@@ -187,14 +214,24 @@ export function useProviderStatus() {
       loadStats();
     } catch (error) {
       console.error("探测失败", error);
-      message("探测失败", { type: "error" });
+      message(getErrorMessage(error, "探测失败"), { type: "error" });
     } finally {
       row._probing = false;
     }
   }
 
   async function onToggleEnable(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
     const action = row.enabled ? "禁用" : "启用";
+    row._toggling = true;
     try {
       await ElMessageBox.confirm(
         `确认${action}供应商 ${row.provider}？`,
@@ -205,16 +242,17 @@ export function useProviderStatus() {
           type: "warning"
         }
       );
-      row._toggling = true;
+
       const api = row.enabled ? disableProvider : enableProvider;
-      const { data } = await api<ProviderHealthItem>(row.provider);
+      const data = resultData(await api<ProviderHealthItem>(row.provider));
+      if (!data?.provider) throw new Error("服务未返回最新状态，请刷新确认");
       Object.assign(row, data);
       message(`${action}成功`, { type: "success" });
       loadStats();
     } catch (error) {
-      if (error !== "cancel") {
+      if (error !== "cancel" && error !== "close") {
         console.error(`${action}失败`, error);
-        message(`${action}失败`, { type: "error" });
+        message(getErrorMessage(error, `${action}失败`), { type: "error" });
       }
     } finally {
       row._toggling = false;
@@ -222,67 +260,58 @@ export function useProviderStatus() {
   }
 
   async function onQueryBalance(row: ProviderCardItem) {
+    if (
+      busyRow.value ||
+      batchWorking.value ||
+      refreshing.value ||
+      loadError.value
+    )
+      return message("来源操作中或数据未更新，请刷新后重试", {
+        type: "warning"
+      });
     row._queryingBalance = true;
     try {
-      await queryProviderBalance(row.provider);
+      resultData(await queryProviderBalance(row.provider));
       message("余额查询完成", { type: "success" });
-      onSearch();
+      await onSearch();
     } catch (error) {
       console.error("查询余额失败", error);
-      message("查询余额失败", { type: "error" });
+      message(getErrorMessage(error, "查询余额失败"), { type: "error" });
     } finally {
       row._queryingBalance = false;
     }
   }
 
-  async function runBatch(
-    action: "enable" | "disable" | "balance"
-  ): Promise<void> {
-    if (!selectedProviders.value.length) {
-      message("请先勾选供应商", { type: "warning" });
-      return;
-    }
-    const labelMap = {
-      enable: "批量启用",
-      disable: "批量禁用",
-      balance: "批量查余额"
-    } as const;
-    const label = labelMap[action];
-    try {
-      if (action !== "balance") {
-        await ElMessageBox.confirm(
-          `确认对已选 ${selectedProviders.value.length} 个供应商执行「${label}」？`,
-          "提示",
-          {
-            confirmButtonText: "确定",
-            cancelButtonText: "取消",
-            type: "warning"
-          }
-        );
-      }
-      batchWorking.value = true;
-      const providers = [...selectedProviders.value];
-      if (action === "enable") await batchEnableProviders(providers);
-      else if (action === "disable") await batchDisableProviders(providers);
-      else await batchQueryBalance(providers);
-      message(`${label}成功`, { type: "success" });
-      clearSelection();
-      onSearch();
-    } catch (error) {
-      if (error !== "cancel") {
-        console.error(`${label}失败`, error);
-        message(`${label}失败`, { type: "error" });
-      }
-    } finally {
-      batchWorking.value = false;
-    }
+  async function runBatch(action: "enable" | "disable" | "balance") {
+    if (refreshing.value || busyRow.value || loadError.value)
+      return message("请等待来源列表刷新成功后操作", { type: "warning" });
+    await applyBatch(
+      action,
+      selectedProviders,
+      batchWorking,
+      filteredList.value,
+      selected => {
+        const providers = selected;
+        if (action === "enable")
+          return batchEnableProviders<BatchRow[]>(providers);
+        if (action === "disable")
+          return batchDisableProviders<BatchRow[]>(providers);
+        return batchQueryBalance<BatchRow[]>(providers);
+      },
+      onSearch
+    );
   }
 
   return {
     loading,
+    loadError,
+    statsError,
     refreshing,
     lastUpdated,
     keyword,
+    canRefresh: computed(
+      () => !busyRow.value && !batchWorking.value && !refreshing.value
+    ),
     dataList,
     filteredList,
     statsOverview,

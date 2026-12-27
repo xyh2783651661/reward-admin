@@ -11,6 +11,8 @@ defineOptions({
 });
 
 const props = defineProps<{
+  initialRange?: string[];
+  initialStatus?: string;
   initialProvider?: string;
   initialPoolName?: string;
 }>();
@@ -82,6 +84,8 @@ const searchFields = computed<SearchField[]>(() => [
   }
 ]);
 
+if (props.initialRange) form.createdTime = props.initialRange.slice();
+if (props.initialStatus) form.status = props.initialStatus;
 onMounted(() => {
   onSearch();
   if (props.initialProvider || props.initialPoolName) emit("consumed");
@@ -95,7 +99,10 @@ onMounted(() => {
       :fields="searchFields"
       :loading="loading"
       :visible-count="6"
-      @search="onSearch"
+      @search="
+        form.current = 1;
+        onSearch();
+      "
       @reset="resetForm"
     />
 
