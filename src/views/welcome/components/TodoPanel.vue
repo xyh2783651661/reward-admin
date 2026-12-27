@@ -29,7 +29,7 @@ const sorted = computed(() =>
     :loading="loading"
     :error="error"
     :empty="!loading && !todos.length"
-    empty-text="当前没有待办，所有事项均已处理"
+    empty-text="当前没有待办"
     empty-icon="ri:checkbox-circle-line"
     @retry="$emit('retry')"
   >
@@ -56,7 +56,7 @@ const sorted = computed(() =>
             <IconifyIconOnline icon="ri:time-line" />
             {{ item.dueTime }}
           </span>
-          <button @click="$emit('navigate', item.path)">
+          <button v-if="item.path" @click="$emit('navigate', item.path)">
             {{ item.actionText }}
             <IconifyIconOnline icon="ri:arrow-right-line" />
           </button>

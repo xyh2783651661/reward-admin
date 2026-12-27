@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import dayjs from "dayjs";
 import { computed } from "vue";
-import type { WorkbenchFocusItem, WorkbenchHeadline } from "@/api/workbench";
+import type {
+  HealthLightStatus,
+  WorkbenchFocusItem,
+  WorkbenchHeadline
+} from "@/api/workbench";
 
 const props = defineProps<{
   greeting: string;
   displayName: string;
   headline: WorkbenchHeadline;
   focusItems: WorkbenchFocusItem[];
-  status: "up" | "warn" | "down";
+  status: HealthLightStatus;
   statusText: string;
   updatedAt: string;
   refreshing: boolean;
@@ -24,7 +28,9 @@ const today = computed(() => {
 const statusIcon = computed(() => {
   if (props.status === "down") return "ri:close-circle-fill";
   if (props.status === "warn") return "ri:error-warning-fill";
-  return "ri:checkbox-circle-fill";
+  return props.status === "up"
+    ? "ri:checkbox-circle-fill"
+    : "ri:information-fill";
 });
 </script>
 
@@ -61,7 +67,14 @@ const statusIcon = computed(() => {
           <IconifyIconOnline :icon="statusIcon" />
           {{ statusText }}
         </span>
-        <span class="wb-header__time">更新于 {{ updatedAt }}</span>
+        <span v-if="updatedAt" class="wb-header__time"
+          >概览
+          {{
+            dayjs(updatedAt).isSame(dayjs(), "day")
+              ? dayjs(updatedAt).format("HH:mm")
+              : updatedAt
+          }}</span
+        >
         <el-button
           size="small"
           :loading="refreshing"
@@ -159,6 +172,7 @@ const statusIcon = computed(() => {
 
 .wb-header__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ra-space-sm);
   align-items: center;
 }
@@ -170,6 +184,11 @@ const statusIcon = computed(() => {
   font-size: var(--ra-font-sm);
   font-weight: 500;
   color: var(--el-color-success);
+
+  &.is-idle,
+  &.is-unknown {
+    color: var(--el-text-color-regular);
+  }
 
   &.is-warn {
     color: var(--el-color-warning);

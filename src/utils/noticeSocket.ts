@@ -42,6 +42,7 @@ export class NoticeSocket {
   private retry = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private authTimer: ReturnType<typeof setTimeout> | null = null;
   private lastInboundAt = 0;
   private manualClosed = false;
 
@@ -62,6 +63,8 @@ export class NoticeSocket {
     ) {
       return;
     }
+    this.clearReconnect();
+    this.closeSocket();
     const token = this.opts.getToken();
     if (!token) {
       // 未登录不建立连接，等下次登录后再连
@@ -82,7 +85,7 @@ export class NoticeSocket {
     this.ws = ws;
 
     // 鉴权超时保护：连上了但迟迟没通过鉴权，主动重连
-    const authTimer = setTimeout(() => {
+    this.authTimer = setTimeout(() => {
       if (this.status !== "open") {
         this.closeSocket();
         this.scheduleReconnect();
@@ -104,7 +107,7 @@ export class NoticeSocket {
         return;
       }
       if (msg.type === "AUTH_OK") {
-        clearTimeout(authTimer);
+        this.clearAuth();
         this.retry = 0;
         this.setStatus("open");
         return;
@@ -118,7 +121,7 @@ export class NoticeSocket {
     };
 
     ws.onclose = () => {
-      clearTimeout(authTimer);
+      this.clearAuth();
       this.stopHeartbeat();
       this.ws = null;
       this.setStatus("closed");
@@ -136,7 +139,13 @@ export class NoticeSocket {
     this.setStatus("closed");
   }
 
+  private clearAuth() {
+    if (this.authTimer !== null) clearTimeout(this.authTimer);
+    this.authTimer = null;
+  }
+
   private closeSocket() {
+    this.clearAuth();
     this.stopHeartbeat();
     if (this.ws) {
       this.ws.onopen = null;
@@ -180,6 +189,8 @@ export class NoticeSocket {
 
   /** 指数退避 + 抖动 */
   private scheduleReconnect() {
+    if (this.manualClosed) return;
+    this.setStatus("closed");
     this.clearReconnect();
     const base = Math.min(1000 * 2 ** this.retry, MAX_BACKOFF_MS);
     const delay = base + Math.floor(Math.random() * 500);

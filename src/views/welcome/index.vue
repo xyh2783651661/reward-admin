@@ -3,6 +3,8 @@ import dayjs from "dayjs";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useUserStoreHook } from "@/store/modules/user";
+import { resultData } from "@/utils/error";
+import { healthSummary } from "./overview";
 import { message } from "@/utils/message";
 import { navigateTo as navigate } from "@/utils/navigation";
 import {
@@ -55,7 +57,6 @@ const trendData = ref<WorkbenchTrendData>(emptyTrend);
 const health = ref<WorkbenchHealthData>(emptyHealth);
 const todoList = ref<WorkbenchTodoItem[]>([]);
 const activityList = ref<WorkbenchActivityItem[]>([]);
-const lastLoadedAt = ref("");
 const refreshing = ref(false);
 const loading = ref<Record<ModuleKey, boolean>>({
   summary: true,
@@ -71,7 +72,20 @@ const errors = ref<Record<ModuleKey, string>>({
   activities: "",
   trend: ""
 });
-let trendRequestId = 0;
+const requestIds: Record<ModuleKey, number> = {
+  summary: 0,
+  health: 0,
+  todos: 0,
+  activities: 0,
+  trend: 0
+};
+const labels: Record<ModuleKey, string> = {
+  summary: "概览数据",
+  health: "运行状态",
+  todos: "待办事项",
+  activities: "最近动态",
+  trend: "趋势数据"
+};
 
 const displayName = computed(
   () => userStore.nickname || userStore.username || "管理员"
@@ -91,104 +105,85 @@ const summaryCards = computed(() => summary.value.summaryCards ?? []);
 const quickEntries = computed(() => summary.value.quickEntries ?? []);
 const focusItems = computed(() => summary.value.focusItems ?? []);
 const healthLights = computed(() => health.value.lights ?? []);
-const overallStatus = computed<"up" | "warn" | "down">(() => {
-  if (healthLights.value.some(item => item.status === "down")) return "down";
-  if (healthLights.value.some(item => item.status === "warn")) return "warn";
-  return "up";
-});
-const statusText = computed(() => {
-  if (overallStatus.value === "down") return "存在服务异常";
-  if (overallStatus.value === "warn") return "有项目需要关注";
-  return "系统运行正常";
-});
-const updatedAtText = computed(
-  () => headline.value.updatedAt || lastLoadedAt.value || "尚未更新"
+const overall = computed(() =>
+  healthSummary(healthLights.value, loading.value.health, errors.value.health)
 );
-const firstLoadFailed = computed(
-  () =>
-    Object.values(errors.value).every(Boolean) &&
-    !summaryCards.value.length &&
-    !healthLights.value.length
+const failed = computed(() =>
+  (Object.keys(errors.value) as ModuleKey[]).filter(key => errors.value[key])
 );
-
+const updatedAtText = computed(() =>
+  errors.value.summary ? "" : headline.value.updatedAt || ""
+);
 function navigateTo(path?: string) {
   navigate(router, path);
 }
 
-async function loadSummary() {
-  loading.value.summary = true;
-  errors.value.summary = "";
+async function loadSection<T>(
+  key: ModuleKey,
+  request: () => Promise<{ code: number; success?: boolean; data: T }>,
+  save: (data: T) => void
+) {
+  const id = ++requestIds[key];
+  loading.value[key] = true;
   try {
-    const { data } = await getWorkbenchSummary();
-    summary.value = data ?? emptySummary;
+    const value = resultData(await request());
+    if (value == null) throw new Error("缺少数据");
+    if (id !== requestIds[key]) return;
+    save(value);
+    errors.value[key] = "";
   } catch {
-    errors.value.summary = "概览数据加载失败";
+    if (id === requestIds[key]) errors.value[key] = labels[key] + "加载失败";
   } finally {
-    loading.value.summary = false;
+    if (id === requestIds[key]) loading.value[key] = false;
   }
 }
-async function loadHealth() {
-  loading.value.health = true;
-  errors.value.health = "";
-  try {
-    const { data } = await getWorkbenchHealthOverview();
-    health.value = data ?? emptyHealth;
-  } catch {
-    errors.value.health = "运行状态加载失败";
-  } finally {
-    loading.value.health = false;
-  }
+
+function loadTrend(range = activeRange.value) {
+  return loadSection(
+    "trend",
+    () => getWorkbenchTrends(range),
+    value => {
+      trendData.value = value;
+    }
+  );
 }
-async function loadTodos() {
-  loading.value.todos = true;
-  errors.value.todos = "";
-  try {
-    const { data } = await getWorkbenchTodos();
-    todoList.value = data ?? [];
-  } catch {
-    errors.value.todos = "待办事项加载失败";
-  } finally {
-    loading.value.todos = false;
-  }
-}
-async function loadActivities() {
-  loading.value.activities = true;
-  errors.value.activities = "";
-  try {
-    const { data } = await getWorkbenchActivities();
-    activityList.value = data ?? [];
-  } catch {
-    errors.value.activities = "最近动态加载失败";
-  } finally {
-    loading.value.activities = false;
-  }
-}
-async function loadTrend(range = activeRange.value) {
-  const requestId = ++trendRequestId;
-  loading.value.trend = true;
-  errors.value.trend = "";
-  try {
-    const { data } = await getWorkbenchTrends(range);
-    if (requestId === trendRequestId) trendData.value = data ?? emptyTrend;
-  } catch {
-    if (requestId === trendRequestId) errors.value.trend = "趋势数据加载失败";
-  } finally {
-    if (requestId === trendRequestId) loading.value.trend = false;
-  }
-}
-async function loadWorkbench(showFeedback = false) {
+
+const sections = {
+  summary: () =>
+    loadSection("summary", getWorkbenchSummary, value => {
+      summary.value = value;
+    }),
+  health: () =>
+    loadSection("health", getWorkbenchHealthOverview, value => {
+      health.value = value;
+    }),
+  todos: () =>
+    loadSection("todos", getWorkbenchTodos, value => {
+      todoList.value = value;
+    }),
+  activities: () =>
+    loadSection("activities", getWorkbenchActivities, value => {
+      activityList.value = value;
+    }),
+  trend: () => loadTrend()
+};
+async function loadWorkbench(
+  showFeedback = false,
+  keys = Object.keys(sections) as ModuleKey[]
+) {
+  if (refreshing.value) return;
   refreshing.value = true;
-  await Promise.allSettled([
-    loadSummary(),
-    loadHealth(),
-    loadTodos(),
-    loadActivities(),
-    loadTrend(activeRange.value)
-  ]);
-  lastLoadedAt.value = dayjs().format("YYYY-MM-DD HH:mm");
-  refreshing.value = false;
-  if (showFeedback && !firstLoadFailed.value) {
-    message("首页数据已更新", { type: "success" });
+  try {
+    await Promise.all(keys.map(key => sections[key]()));
+    if (
+      showFeedback &&
+      !failed.value.length &&
+      !Object.values(loading.value).some(Boolean)
+    ) {
+      message("工作台已刷新", { type: "success" });
+    }
+  } finally {
+    refreshing.value = false;
   }
 }
 function handleRangeChange(range: WorkbenchTrendRange) {
@@ -201,39 +196,50 @@ onMounted(() => void loadWorkbench());
 
 <template>
   <main class="workbench">
-    <el-alert
-      v-if="firstLoadFailed"
-      title="首页数据暂时不可用，请检查网络后重试"
-      type="error"
-      show-icon
-      :closable="false"
-    >
-      <el-button size="small" @click="loadWorkbench()">重新加载</el-button>
-    </el-alert>
-
     <WelcomeHero
       :greeting="greeting"
       :display-name="displayName"
-      :headline="headline"
-      :focus-items="focusItems"
-      :status="overallStatus"
-      :status-text="statusText"
+      :headline="errors.summary ? emptySummary.headline : headline"
+      :focus-items="errors.summary ? [] : focusItems"
+      :status="overall.status"
+      :status-text="overall.text"
       :updated-at="updatedAtText"
       :refreshing="refreshing"
       @refresh="loadWorkbench(true)"
     />
+
+    <el-alert
+      v-if="failed.length"
+      :title="failed.map(key => labels[key]).join('、') + '暂不可用'"
+      type="warning"
+      show-icon
+      :closable="false"
+    >
+      <el-button
+        size="small"
+        :loading="refreshing"
+        @click="loadWorkbench(true, failed)"
+        >仅重试失败项</el-button
+      >
+    </el-alert>
 
     <MetricCards
       :cards="summaryCards"
       :loading="loading.summary"
       :error="errors.summary"
       @navigate="navigateTo"
-      @retry="loadSummary"
+      @retry="sections.summary"
     />
 
     <div class="workbench__grid">
       <div class="workbench__main">
+        <QuickEntries
+          :entries="errors.summary ? [] : quickEntries"
+          :loading="loading.summary"
+          @navigate="navigateTo"
+        />
         <TrendPanel
+          class="workbench__trend"
           :data="trendData"
           :range="activeRange"
           :loading="loading.trend"
@@ -241,34 +247,31 @@ onMounted(() => void loadWorkbench());
           @update:range="handleRangeChange"
           @retry="loadTrend()"
         />
-        <QuickEntries
-          :entries="quickEntries"
-          :loading="loading.summary"
-          @navigate="navigateTo"
-        />
         <ActivityPanel
+          class="workbench__activities"
           :activities="activityList"
           :loading="loading.activities"
           :error="errors.activities"
           @navigate="navigateTo"
-          @retry="loadActivities"
+          @retry="sections.activities"
         />
       </div>
 
       <aside class="workbench__side">
         <HealthPanel
           :lights="healthLights"
+          :updated-at="health.generatedAt"
           :loading="loading.health"
           :error="errors.health"
           @navigate="navigateTo"
-          @retry="loadHealth"
+          @retry="sections.health"
         />
         <TodoPanel
           :todos="todoList"
           :loading="loading.todos"
           :error="errors.todos"
           @navigate="navigateTo"
-          @retry="loadTodos"
+          @retry="sections.todos"
         />
       </aside>
     </div>
@@ -288,7 +291,7 @@ onMounted(() => void loadWorkbench());
 
 .workbench__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 30%);
   gap: 16px;
   align-items: start;
 }
@@ -301,13 +304,22 @@ onMounted(() => void loadWorkbench());
   min-width: 0;
 }
 
-@media (width <= 1200px) {
+@media (width <= 1050px) {
   .workbench__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .workbench__main,
   .workbench__side {
-    order: -1;
+    display: contents;
+  }
+
+  .workbench__trend {
+    order: 2;
+  }
+
+  .workbench__activities {
+    order: 3;
   }
 }
 

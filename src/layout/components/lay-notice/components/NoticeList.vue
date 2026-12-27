@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import dayjs from "dayjs";
+import { groupNotices } from "../data";
 import { computed, PropType } from "vue";
 import type { NoticeListItem } from "../data";
 import NoticeItem from "./NoticeItem.vue";
@@ -21,21 +21,7 @@ const props = defineProps({
   }
 });
 
-const groupedList = computed(() => {
-  const groups = new Map<string, NoticeListItem[]>();
-  props.list.forEach(item => {
-    const date = dayjs(item.datetime);
-    let label = "更早";
-    if (date.isValid()) {
-      if (date.isSame(dayjs(), "day")) label = "今天";
-      else if (date.isSame(dayjs().subtract(1, "day"), "day")) label = "昨天";
-    }
-    groups.set(label, [...(groups.get(label) || []), item]);
-  });
-  return ["今天", "昨天", "更早"]
-    .map(label => ({ label, list: groups.get(label) || [] }))
-    .filter(group => group.list.length > 0);
-});
+const groupedList = computed(() => groupNotices(props.list));
 </script>
 
 <template>

@@ -12,7 +12,8 @@ defineEmits<{ navigate: [path?: string]; retry: [] }>();
 /** 失败、异常、告警类指标上升代表恶化，需要反转涨跌配色。 */
 const NEGATIVE_METRIC = /fail|error|alert|abnormal|exception|timeout/i;
 
-function formatNumber(value: number) {
+function formatNumber(value: number | null) {
+  if (value == null) return "—";
   const number = Number(value);
   if (!Number.isFinite(number)) return "-";
   return number.toLocaleString("zh-CN", {
@@ -21,13 +22,15 @@ function formatNumber(value: number) {
 }
 
 function formatDelta(card: WorkbenchSummaryCard) {
-  if (card.trend === "flat" || !card.delta) return "持平";
+  if (card.delta == null) return "";
+  if (card.delta === 0) return "持平";
   const sign = card.delta > 0 ? "+" : "-";
-  return `${sign}${formatNumber(Math.abs(card.delta))}${card.unit ?? ""}`;
+  return `${sign}${formatNumber(Math.abs(card.delta))}${card.unit === "%" ? " 个百分点" : (card.unit ?? "")}`;
 }
 
 function deltaTone(card: WorkbenchSummaryCard) {
-  if (card.trend === "flat" || !card.delta) return "is-flat";
+  if (card.trend === "flat" || !card.delta || card.key === "effectiveRequests")
+    return "is-flat";
   const improving =
     (card.trend === "up") !== NEGATIVE_METRIC.test(card.key ?? "");
   return improving ? "is-good" : "is-bad";
@@ -73,17 +76,31 @@ const trendIcon: Record<SummaryTrend, string> = {
         </span>
         <strong class="kpi__value">
           {{ formatNumber(card.value) }}
-          <small v-if="card.unit">{{ card.unit }}</small>
+          <small v-if="card.value != null && card.unit">{{ card.unit }}</small>
         </strong>
-        <span class="kpi__foot">
+        <span class="kpi__desc">{{
+          card.comparison ? card.description : "今日累计"
+        }}</span>
+        <span
+          v-if="
+            card.comparison && card.delta != null && card.previousValue != null
+          "
+          class="kpi__foot"
+          :title="
+            '昨日同期 ' + formatNumber(card.previousValue) + (card.unit || '')
+          "
+        >
+          <span class="kpi__desc">{{ card.comparison }}</span>
           <span class="kpi__delta" :class="deltaTone(card)">
             <IconifyIconOnline
               :icon="trendIcon[card.trend] ?? trendIcon.flat"
             />
             {{ formatDelta(card) }}
           </span>
-          <span class="kpi__desc">较上周期</span>
         </span>
+        <span v-else-if="card.comparison" class="kpi__desc">{{
+          card.value == null ? "暂无可比数据" : "昨日同期暂无数据"
+        }}</span>
       </component>
       <p v-if="!loading && !cards.length" class="kpis__state">暂无指标数据</p>
     </template>
@@ -135,7 +152,8 @@ const trendIcon: Record<SummaryTrend, string> = {
 
 .kpi__label {
   display: inline-flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--ra-space-2xs);
   align-items: center;
   min-width: 0;
   font-size: var(--ra-font-xs);
@@ -151,7 +169,7 @@ const trendIcon: Record<SummaryTrend, string> = {
 
 .kpi__go {
   margin-left: auto;
-  opacity: 0;
+  opacity: 0.7;
   transition: opacity 0.15s;
 }
 
@@ -172,7 +190,8 @@ const trendIcon: Record<SummaryTrend, string> = {
 
 .kpi__foot {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--ra-space-2xs);
   align-items: center;
   font-size: var(--ra-font-xs);
 }
@@ -198,7 +217,8 @@ const trendIcon: Record<SummaryTrend, string> = {
 }
 
 .kpi__desc {
-  color: var(--el-text-color-placeholder);
+  font-size: var(--ra-font-xs);
+  color: var(--el-text-color-secondary);
 }
 
 .kpis__state {
@@ -211,5 +231,21 @@ const trendIcon: Record<SummaryTrend, string> = {
   margin: 0;
   font-size: var(--ra-font-sm);
   color: var(--el-text-color-secondary);
+}
+
+@media (width <= 640px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi__foot {
+    flex-direction: column;
+    gap: 0;
+    align-items: flex-start;
+  }
+
+  .kpi {
+    padding: var(--ra-space-sm);
+  }
 }
 </style>

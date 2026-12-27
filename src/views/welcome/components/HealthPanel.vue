@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { healthSummary } from "../overview";
 import type { WorkbenchHealthLight } from "@/api/workbench";
 import PanelCard from "@/components/PanelCard/index.vue";
 
 const props = defineProps<{
+  updatedAt?: string;
   lights: WorkbenchHealthLight[];
   loading: boolean;
   error: string;
@@ -11,7 +13,7 @@ const props = defineProps<{
 
 defineEmits<{ navigate: [path?: string]; retry: [] }>();
 
-const rank = { down: 0, warn: 1, up: 2 } as const;
+const rank = { down: 0, warn: 1, unknown: 2, up: 3, idle: 4 } as const;
 const sorted = computed(() =>
   props.lights
     .map((item, index) => ({ item, index }))
@@ -20,15 +22,24 @@ const sorted = computed(() =>
     )
     .map(({ item }) => item)
 );
-const attentionCount = computed(
-  () => props.lights.filter(item => item.status !== "up").length
+const summary = computed(() =>
+  healthSummary(props.lights, props.loading, props.error)
 );
+const statusNames = {
+  up: "正常",
+  warn: "预警",
+  down: "异常",
+  unknown: "未知",
+  idle: "无样本"
+};
 </script>
 
 <template>
   <PanelCard
     title="运行状态"
-    description="核心服务实时监测"
+    :description="
+      updatedAt && !error ? '采集于 ' + updatedAt : '核心服务与近 24 小时记录'
+    "
     :loading="loading"
     :error="error"
     :empty="!loading && !lights.length"
@@ -37,10 +48,12 @@ const attentionCount = computed(
     @retry="$emit('retry')"
   >
     <template #extra>
-      <span v-if="attentionCount" class="badge is-alert">
-        {{ attentionCount }} 项需关注
-      </span>
-      <span v-else-if="lights.length" class="badge is-ok">全部正常</span>
+      <span
+        v-if="!error && !loading && lights.length"
+        class="badge"
+        :class="'is-' + summary.status"
+        >{{ summary.text }}</span
+      >
     </template>
 
     <ul class="lights">
@@ -55,7 +68,10 @@ const attentionCount = computed(
             <IconifyIconOnline :icon="light.icon" />
           </span>
           <span class="light__text">
-            <span class="light__label">{{ light.label }}</span>
+            <span class="light__label"
+              >{{ light.label }} ·
+              {{ statusNames[light.status] || "未知" }}</span
+            >
             <strong>{{ light.primary }}</strong>
             <em v-if="light.status !== 'up' && light.secondary">
               {{ light.secondary }}
@@ -73,14 +89,21 @@ const attentionCount = computed(
   padding: 2px 10px;
   font-size: var(--ra-font-xs);
   font-weight: 600;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
   border-radius: var(--ra-radius-pill);
 
-  &.is-alert {
+  &.is-warn {
+    color: var(--el-color-warning);
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-down {
     color: var(--el-color-danger);
     background: var(--el-color-danger-light-9);
   }
 
-  &.is-ok {
+  &.is-up {
     color: var(--el-color-success);
     background: var(--el-color-success-light-9);
   }
@@ -159,12 +182,11 @@ const attentionCount = computed(
   min-width: 0;
 
   strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
     font-size: var(--ra-font-base);
     font-weight: 600;
     color: var(--el-text-color-primary);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   em {
@@ -197,6 +219,19 @@ const attentionCount = computed(
   .is-down & {
     background: var(--el-color-danger);
     box-shadow: 0 0 0 3px var(--el-color-danger-light-7);
+  }
+}
+
+.is-unknown,
+.is-idle {
+  .light__dot {
+    background: var(--el-text-color-secondary);
+    box-shadow: none;
+  }
+
+  .light__icon {
+    color: var(--el-text-color-regular);
+    background: var(--el-fill-color-light);
   }
 }
 </style>

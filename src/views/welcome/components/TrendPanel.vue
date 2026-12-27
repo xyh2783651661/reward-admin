@@ -126,10 +126,11 @@ const aiFailSummary = computed(() => {
     const count = calls[index] ?? 0;
     weighted += rate * count;
     totalCalls += count;
-    if (rate > worst.value) worst = { value: rate, index };
+    if (count > 0 && rate > worst.value) worst = { value: rate, index };
   });
+  if (!totalCalls) return null;
   return {
-    rate: totalCalls ? weighted / totalCalls : 0,
+    rate: weighted / totalCalls,
     worstRate: worst.index >= 0 ? worst.value : 0,
     worstLabel: worst.index >= 0 ? (categories.value[worst.index] ?? "") : ""
   };
