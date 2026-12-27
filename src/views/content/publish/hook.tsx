@@ -1,6 +1,8 @@
 import { ref, reactive, computed, onScopeDispose } from "vue";
 import { useRouter } from "vue-router";
 import { message } from "@/utils/message";
+import { formatBytes } from "@pureadmin/utils";
+import { useDownload } from "@/hooks/useDownload";
 import { getPublishRecordPage } from "@/api/publish-record";
 import type { PublishRecord } from "@/api/publish-record";
 import { gotoPublishRecords } from "../publish-nav";
@@ -628,35 +630,33 @@ export function usePublishPackage() {
   }
 
   // ========== 导出资源包 ==========
-  const downloading = ref(false);
+  const { loading: downloading, runExport } = useDownload({
+    successText: "资源包已交给浏览器保存",
+    errorText: "资源包下载失败"
+  });
+  const downloadingId = ref<number>();
+  const receivedBytes = ref(0);
+  const downloadLabel = computed(() =>
+    receivedBytes.value
+      ? `已收 ${formatBytes(receivedBytes.value)}`
+      : "正在打包"
+  );
 
-  /**
-   * 下载资源包（ZIP：图片原图 + 各平台文案 + package.json）。
-   * <p>
-   * 这就是「发布」这个动作本身——系统交付一份标准产物，
-   * 后续人工上传还是程序自动发布，都基于这同一份文件，不再回查 AI 记录。
-   * 不传 pkg 时取当前详情页的包，因此在列表行和详情页都能直接调用。
-   */
   async function handleDownload(pkg?: PublishPackage | null) {
     const target = pkg ?? detail.value;
-    if (!target?.id) return;
-    downloading.value = true;
+    if (!target?.id || downloading.value) return;
+    downloadingId.value = target.id;
+    receivedBytes.value = 0;
     try {
-      const blob = await downloadPublishPackage(target.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `publish-${target.bizDate ?? target.id}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      // 立即 revoke 在部分浏览器会中断尚未开始的下载，延后释放
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      message("资源包已下载", { type: "success" });
-    } catch {
-      message("下载失败，请稍后重试", { type: "error" });
+      await runExport(
+        () =>
+          downloadPublishPackage(target.id, bytes => {
+            receivedBytes.value = bytes;
+          }),
+        `publish-${target.bizDate ?? target.id}.zip`
+      );
     } finally {
-      downloading.value = false;
+      downloadingId.value = undefined;
     }
   }
 
@@ -832,6 +832,8 @@ export function usePublishPackage() {
     confirming,
     handleConfirm,
     downloading,
+    downloadingId,
+    downloadLabel,
     handleDownload,
     handleExportJson,
     saving,

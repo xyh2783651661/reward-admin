@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { message } from "@/utils/message";
 import {
+  DownloadError,
   extractErrorMessage,
   isErrorResponse,
   readErrorText,
@@ -48,19 +49,8 @@ export interface DownloadTaskOptions {
 /** 默认最小 loading 时长：保证快速请求也有可感知的反馈 */
 const DEFAULT_MIN_LOADING_DURATION = 400;
 
-/**
- * 由业务主动抛出的下载错误，携带后端返回的真实原因
- *
- * 业务侧校验失败时（如「获取下载链接失败」）抛它，
- * Hook 会把 message 拼到失败提示后面，让用户看到具体原因而非笼统的「导出失败」。
- * 普通 Error 不会被展开，避免把 axios 的英文内部报错直接暴露给用户。
- */
-export class DownloadError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "DownloadError";
-  }
-}
+// 兼容既有业务从 Hook 引入错误类型的用法。
+export { DownloadError };
 
 /**
  * 全局下载 / 导出能力

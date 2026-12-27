@@ -78,6 +78,8 @@ const {
   confirming,
   handleConfirm,
   downloading,
+  downloadingId,
+  downloadLabel,
   handleDownload,
   handleExportJson,
   saving,
@@ -408,9 +410,11 @@ watch(
                 type="warning"
                 :size="size"
                 :icon="useRenderIcon(Download)"
+                :loading="downloadingId === row.id"
+                :disabled="downloading && downloadingId !== row.id"
                 @click="handleDownload(row)"
               >
-                下载
+                {{ downloadingId === row.id ? downloadLabel : "下载" }}
               </el-button>
             </template>
           </pure-table>
@@ -481,11 +485,16 @@ watch(
             <el-button
               v-perms="'publishPackage:index:download'"
               type="warning"
-              :loading="downloading"
+              :loading="downloading && downloadingId === detail?.id"
+              :disabled="downloading && downloadingId !== detail?.id"
               :icon="useRenderIcon(Download)"
               @click="handleDownload()"
             >
-              下载资源包
+              {{
+                downloading && downloadingId === detail?.id
+                  ? downloadLabel
+                  : "下载资源包"
+              }}
             </el-button>
             <el-button
               v-perms="'publishPackage:index:download'"

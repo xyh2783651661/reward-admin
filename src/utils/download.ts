@@ -16,6 +16,14 @@
 /** 可下载的数据形态，覆盖后端导出接口可能返回的所有二进制类型 */
 export type DownloadSource = Blob | ArrayBuffer | ArrayBufferView | string;
 
+/** 可直接展示给用户的下载失败原因。 */
+export class DownloadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DownloadError";
+  }
+}
+
 /** 视为「错误响应」的 content-type 片段 */
 const JSON_CONTENT_TYPES = ["application/json", "text/json"];
 

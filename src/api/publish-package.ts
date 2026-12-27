@@ -1,4 +1,5 @@
 import { http } from "@/utils/http";
+import { DownloadError, isErrorResponse } from "@/utils/download";
 import type { ApiResult, ApiPageResult } from "./types";
 
 /**
@@ -317,17 +318,69 @@ export const confirmPublishPackage = (id: number) => {
   return http.request<ApiResult>("post", `/api/publish-packages/${id}/confirm`);
 };
 
-/**
- * 下载资源包（ZIP：图片原图 + 各平台文案 + package.json 清单）。
- *
- * 走带 token 的 blob 请求而非直接跳转：鉴权在 Authorization 请求头里，
- * 用 `<a href>` 或 location 跳转不会携带，会被 401 拦掉。
- */
-export const downloadPublishPackage = (id: number) => {
-  return http.request<Blob>("get", `/api/publish-packages/${id}/download`, {
-    responseType: "blob"
-  });
-};
+const DOWNLOAD_IDLE_MS = 90_000;
+
+/** 只读 ZIP 尾部，检测没有 Content-Length 的响应是否在中央目录之前被截断。 */
+async function hasZipEnd(blob: Blob) {
+  // ZIP 的结束记录为 22 字节，之后可带不超过 65535 字节的注释。
+  const tail = new DataView(await blob.slice(-(22 + 65535)).arrayBuffer());
+  for (let i = tail.byteLength - 22; i >= 0; i--) {
+    if (
+      tail.getUint32(i, true) === 0x06054b50 &&
+      i + 22 + tail.getUint16(i + 20, true) === tail.byteLength
+    )
+      return true;
+  }
+  return false;
+}
+
+/** 使用现有签名和登录态下载原图 ZIP。只限制无进度时长，不限制传输总时长。 */
+export async function downloadPublishPackage(
+  id: number,
+  onProgress?: (received: number) => void
+) {
+  const controller = new AbortController();
+  let received = 0;
+  let timer: number;
+  const restartTimer = () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => controller.abort(), DOWNLOAD_IDLE_MS);
+  };
+  restartTimer();
+  let blob: Blob;
+  try {
+    blob = await http.request<Blob>(
+      "get",
+      `/api/publish-packages/${id}/download`,
+      {
+        responseType: "blob",
+        timeout: 0,
+        signal: controller.signal,
+        onDownloadProgress({ loaded }) {
+          if (loaded <= received || controller.signal.aborted) return;
+          received = loaded;
+          restartTimer();
+          onProgress?.(loaded);
+        }
+      }
+    );
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new DownloadError(
+        "下载超时，连续 90 秒未收到数据，请检查网络后重试"
+      );
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+
+  // 200 + JSON 的业务错误仍由 useDownload 解析并提示。
+  if (!isErrorResponse(blob) && !(await hasZipEnd(blob))) {
+    throw new DownloadError("资源包不完整，请重新下载");
+  }
+  return blob;
+}
 
 /** 导出结构化清单（JSON），供外部程序自动读取发布 */
 export const getPublishPackageExport = (id: number) => {
