@@ -8,7 +8,7 @@ import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import FailureGroups from "./FailureGroups.vue";
 import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import View from "~icons/ep/view";
-import HugeiconsDownload01 from "~icons/hugeicons/download-01";
+import ExportCenter from "./ExportCenter.vue";
 
 defineOptions({
   name: "SystemLog"
@@ -28,10 +28,6 @@ const {
   onSearch,
   onDetail,
   resetForm,
-  exportExcel,
-  exportLoading,
-  exportDetailExcel,
-  exportDetailLoading,
   handleSizeChange,
   handleCellDblclick,
   handleCurrentChange
@@ -59,28 +55,7 @@ function handleSearch() {
         <el-button type="danger" plain @click="groups?.open()"
           >失败聚合</el-button
         >
-        <el-button
-          type="primary"
-          :loading="exportLoading"
-          :icon="useRenderIcon(HugeiconsDownload01)"
-          @click="exportExcel"
-        >
-          导出
-        </el-button>
-        <el-tooltip
-          content="额外包含完整请求参数、请求体、响应体与异常堆栈；单次最多 1000 条，超过请缩小时间范围"
-          placement="top"
-        >
-          <el-button
-            type="primary"
-            plain
-            :loading="exportDetailLoading"
-            :icon="useRenderIcon(HugeiconsDownload01)"
-            @click="exportDetailExcel"
-          >
-            导出详情
-          </el-button>
-        </el-tooltip>
+        <ExportCenter :filters="form" />
       </template>
       <template v-slot="{ size, dynamicColumns }">
         <pure-table

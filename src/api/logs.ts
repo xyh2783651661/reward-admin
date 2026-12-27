@@ -359,3 +359,37 @@ export const getAccessFailureGroups = (data: object) =>
     "/api/access-logs/failure-groups",
     { data }
   );
+
+export type LogExport = {
+  id: string;
+  state: "queued" | "running" | "ready" | "failed";
+  total: number;
+  done: number;
+  parts: number;
+  detail: boolean;
+  name: string;
+  created: number;
+  expires?: number;
+  error?: string;
+};
+const exportsPath = "/api/access-logs/exports";
+export const estimateLogs = (data: object, detail: boolean) =>
+  http.request<ApiResult<number>>("post", exportsPath + "/estimate", {
+    params: { detail },
+    data
+  });
+export const createLogExport = (data: object, detail: boolean) =>
+  http.request<ApiResult<LogExport>>("post", exportsPath, {
+    params: { detail },
+    data
+  });
+export const logExports = () =>
+  http.request<ApiResult<LogExport[]>>("get", exportsPath);
+export const retryLogExport = (id: string) =>
+  http.request<ApiResult<LogExport>>("post", exportsPath + "/" + id + "/retry");
+export const removeLogExport = (id: string) =>
+  http.request<ApiResult<boolean>>("delete", exportsPath + "/" + id);
+export const downloadLogExport = (job: LogExport) =>
+  requestDownload("get", exportsPath + "/" + job.id + "/download", {
+    zip: job.parts > 1
+  });
