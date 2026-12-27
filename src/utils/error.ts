@@ -25,3 +25,19 @@ export function getErrorMessage(error: unknown, fallback = "操作失败"): stri
   if (anyErr?.code === "ECONNABORTED") return "请求超时，请重试";
   return fallback;
 }
+
+/** HTTP 200 仍可能携带业务失败。空数据由各接口按自身约定处理。 */
+export function resultData<T>(result: {
+  code: number;
+  success?: boolean;
+  data: T;
+  msg?: string;
+}): T {
+  if (
+    result?.success === false ||
+    !(result?.code >= 200 && result.code < 300)
+  ) {
+    throw new Error(result?.msg || "请求失败");
+  }
+  return result.data;
+}

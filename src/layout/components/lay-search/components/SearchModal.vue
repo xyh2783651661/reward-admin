@@ -12,7 +12,14 @@ import type { optionsItem, dragItem } from "../types";
 import { ref, computed, shallowRef, watch } from "vue";
 import { useDebounceFn, onKeyStroke } from "@vueuse/core";
 import { usePermissionStoreHook } from "@/store/modules/permission";
-import { cloneDeep, isAllEmpty, storageLocal } from "@pureadmin/utils";
+import { cloneDeep, isAllEmpty } from "@pureadmin/utils";
+import {
+  HISTORY_KEY as LOCALEHISTORYKEY,
+  COLLECT_KEY as LOCALECOLLECTKEY,
+  readMenuList,
+  saveMenuList,
+  menuPages
+} from "../menuEntries";
 import SearchIcon from "~icons/ri/search-line";
 
 interface Props {
@@ -33,8 +40,7 @@ const { t, locale } = useI18n();
 
 const HISTORY_TYPE = "history";
 const COLLECT_TYPE = "collect";
-const LOCALEHISTORYKEY = "menu-search-history";
-const LOCALECOLLECTKEY = "menu-search-collect";
+const pages = computed(() => menuPages(menusData.value));
 
 const keyword = ref("");
 const resultRef = ref();
@@ -85,11 +91,11 @@ const showEmpty = computed(() => {
 });
 
 function getStorageItem(key) {
-  return storageLocal().getItem<optionsItem[]>(key) || [];
+  return readMenuList(key, pages.value);
 }
 
 function setStorageItem(key, value) {
-  storageLocal().setItem(key, value);
+  saveMenuList(key, value);
 }
 
 /** 将菜单树形结构扁平化为一维数组，用于菜单查询 */
@@ -107,6 +113,7 @@ function flatTree(arr) {
 
 /** 查询 */
 function search() {
+  if (!show.value) return;
   const flatMenusData = flatTree(menusData.value);
   resultOptions.value = flatMenusData.filter(menu =>
     keyword.value
@@ -128,12 +135,10 @@ function search() {
 
 function handleClose() {
   show.value = false;
-  /** 延时处理防止用户看到某些操作 */
-  setTimeout(() => {
-    resultOptions.value = [];
-    historyPath.value = "";
-    keyword.value = "";
-  }, 200);
+  activePath.value = "";
+  resultOptions.value = [];
+  historyPath.value = "";
+  keyword.value = "";
 }
 
 function scrollTo(index) {
@@ -144,7 +149,7 @@ function scrollTo(index) {
 
 /** 获取当前选项和路径 */
 function getCurrentOptionsAndPath() {
-  const isResultOptions = resultOptions.value.length > 0;
+  const isResultOptions = Boolean(keyword.value);
   const options = isResultOptions ? resultOptions.value : historyOptions.value;
   const currentPath = isResultOptions ? activePath.value : historyPath.value;
   return { options, currentPath, isResultOptions };
@@ -162,6 +167,7 @@ function updatePathAndScroll(newIndex, isResultOptions) {
 
 /** key up */
 function handleUp() {
+  if (!show.value) return;
   const { options, currentPath, isResultOptions } = getCurrentOptionsAndPath();
   if (options.length === 0) return;
   const index = options.findIndex(item => item.path === currentPath);
@@ -171,6 +177,7 @@ function handleUp() {
 
 /** key down */
 function handleDown() {
+  if (!show.value) return;
   const { options, currentPath, isResultOptions } = getCurrentOptionsAndPath();
   if (options.length === 0) return;
   const index = options.findIndex(item => item.path === currentPath);
@@ -180,6 +187,7 @@ function handleDown() {
 
 /** key enter */
 function handleEnter() {
+  if (!show.value) return;
   const { options, currentPath, isResultOptions } = getCurrentOptionsAndPath();
   if (options.length === 0 || currentPath === "") return;
   const index = options.findIndex(item => item.path === currentPath);
@@ -230,7 +238,7 @@ function saveHistory() {
     if (existingIndex !== -1) searchHistoryList.splice(existingIndex, 1);
     if (searchHistoryList.length >= historyNum) searchHistoryList.pop();
     searchHistoryList.unshift({ path, meta, type: HISTORY_TYPE });
-    storageLocal().setItem(LOCALEHISTORYKEY, searchHistoryList);
+    saveMenuList(LOCALEHISTORYKEY, searchHistoryList);
   }
 }
 
@@ -260,7 +268,7 @@ function handleDrag(item: dragItem) {
   const searchCollectList = getStorageItem(LOCALECOLLECTKEY);
   const [reorderedItem] = searchCollectList.splice(item.oldIndex, 1);
   searchCollectList.splice(item.newIndex, 0, reorderedItem);
-  storageLocal().setItem(LOCALECOLLECTKEY, searchCollectList);
+  saveMenuList(LOCALECOLLECTKEY, searchCollectList);
   historyOptions.value = [
     ...getStorageItem(LOCALEHISTORYKEY),
     ...getStorageItem(LOCALECOLLECTKEY)
@@ -294,7 +302,11 @@ onKeyStroke("ArrowDown", handleDown);
       size="large"
       clearable
       :placeholder="t('search.purePlaceholder')"
-      @input="handleSearch"
+      @input="
+        resultOptions = [];
+        activePath = '';
+        handleSearch();
+      "
     >
       <template #prefix>
         <IconifyIconOffline

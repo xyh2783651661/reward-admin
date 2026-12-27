@@ -9,7 +9,7 @@ type ApiResult<T> = {
 
 type WorkbenchTrendRange = "7d" | "30d";
 type SummaryTrend = "up" | "down" | "flat";
-type HealthLightStatus = "up" | "warn" | "down";
+type HealthLightStatus = "up" | "warn" | "down" | "idle" | "unknown";
 
 interface WorkbenchHeadline {
   title: string;
@@ -26,9 +26,11 @@ interface WorkbenchFocusItem {
 interface WorkbenchSummaryCard {
   key: string;
   label: string;
-  value: number;
+  value: number | null;
   unit?: string;
-  delta: number;
+  delta: number | null;
+  comparison?: string;
+  previousValue?: number | null;
   trend: SummaryTrend;
   description: string;
   icon: string;

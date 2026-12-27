@@ -1,10 +1,18 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { resultData } from "@/utils/error";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch
+} from "vue";
 import {
   getNoticePanel,
-  getNoticeSummary,
+  getUnreadCount,
   getNotifyPage,
   getSysNoticeDetail,
   markAllNoticeRead,
@@ -13,7 +21,7 @@ import {
 import { message } from "@/utils/message";
 import { getToken } from "@/utils/auth";
 import { NoticeSocket } from "@/utils/noticeSocket";
-import type { NoticeListItem, NoticeTabItem } from "./data";
+import { groupNotices, type NoticeListItem, type NoticeTabItem } from "./data";
 import NoticeList from "./components/NoticeList.vue";
 import BellIcon from "~icons/ep/bell";
 import RefreshIcon from "~icons/ep/refresh";
@@ -27,446 +35,411 @@ const router = useRouter();
 const loading = ref(false);
 const actionLoading = ref(false);
 const notices = ref<NoticeTabItem[]>([]);
-const activeKey = ref("");
+const activeKey = ref("notify");
 const generatedAt = ref("");
-
-/** 通知分组分页状态（下滑加载更多） */
-const NOTIFY_PAGE_SIZE = 20;
-const notifyPageNum = ref(1);
-const notifyLoadingMore = ref(false);
-const scrollEl = ref<HTMLElement | null>(null);
-
-/** 抽屉：通知中心主体 */
+const noticesNum = ref(0);
 const drawerVisible = ref(false);
-/** 抽屉内二级视图：公告详情（不再叠加第二个抽屉） */
 const detailItem = ref<NoticeListItem | null>(null);
 const detailLoading = ref(false);
 const detailData = ref<Record<string, any> | null>(null);
-
-/** 列表筛选 */
+const detailFailed = ref(false);
+const detailQueue = ref<NoticeListItem[]>([]);
 const keyword = ref("");
 const unreadOnly = ref(false);
 const highPriorityOnly = ref(false);
-
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-// 未读数优先取服务端口径（notify 为全部可见公告未读，不过滤），保证分页后角标仍然准确；
-// 其它分组（message/todo）本地未读恒为 0，降级用现算。
-const noticesNum = computed(() =>
-  notices.value.reduce(
-    (sum, tab) => sum + (tab.unread != null ? tab.unread : countTabUnread(tab)),
-    0
-  )
-);
-
-// 总数优先取服务端口径（过滤后总量），无值时降级用已加载列表长度。
-const totalNum = computed(() =>
-  notices.value.reduce(
-    (total, tab) => total + (tab.total != null ? tab.total : tab.list.length),
-    0
-  )
-);
-
-const highPriorityNum = computed(() =>
-  notices.value.reduce(
-    (total, tab) =>
-      total + tab.list.filter(item => item.status === "danger").length,
-    0
-  )
-);
-
+const scrollEl = ref<HTMLElement | null>(null);
+const listError = ref("");
+const moreFailed = ref(false);
+const notifyLoadingMore = ref(false);
+const changed = ref(false);
+const socketConnected = ref(false);
+const badgeFailed = ref(false);
+const notifyBusy = ref(false);
+const marking = new Set<string>();
+let panelId = 0;
+let pageId = 0;
+let badgeId = 0;
+let detailId = 0;
+let page = 1;
+let savedScroll = 0;
+let needsReorder = false;
+let searchTimer: ReturnType<typeof setTimeout>;
+let pushTimer: ReturnType<typeof setTimeout>;
+let pollTimer: ReturnType<typeof setInterval>;
 const activeTab = computed(() =>
-  notices.value.find(item => item.key === activeKey.value)
+  notices.value.find(tab => tab.key === activeKey.value)
 );
-
-/** 分段控件选项，标题上直接带未读数 */
 const segmentOptions = computed(() =>
-  notices.value.map(tab => {
-    const unread = tab.unread != null ? tab.unread : countTabUnread(tab);
-    return {
-      value: tab.key,
-      label: unread > 0 ? `${tab.name} ${unread}` : tab.name
-    };
-  })
+  notices.value.map(tab => ({
+    value: tab.key,
+    label:
+      tab.key === "notify" && noticesNum.value
+        ? `通知 ${noticesNum.value}`
+        : tab.name
+  }))
 );
-
-/** 当前 tab 经「只看未读 + 关键字」过滤后的列表 */
+const hasFilter = computed(
+  () => !!(keyword.value.trim() || unreadOnly.value || highPriorityOnly.value)
+);
 const filteredList = computed(() => {
   const tab = activeTab.value;
   if (!tab) return [];
-
-  // 通知分组：服务端已完成过滤 + 分页（含未读/高优先级/关键字），直接渲染已加载列表
-  if (tab.key === "notify") {
-    return tab.list ?? [];
-  }
-
-  // 消息/待办分组：数据量小，沿用本地筛选
-  const list = tab.list ?? [];
+  if (tab.key === "notify") return tab.list;
   const kw = keyword.value.trim().toLowerCase();
-
-  return list.filter(item => {
-    if (unreadOnly.value && item.read !== false) return false;
-    if (highPriorityOnly.value && item.status !== "danger") return false;
-    if (!kw) return true;
-    return (
-      String(item.title ?? "")
-        .toLowerCase()
-        .includes(kw) ||
-      String(item.description ?? "")
-        .toLowerCase()
-        .includes(kw)
-    );
-  });
+  return tab.list.filter(
+    item =>
+      (!highPriorityOnly.value || item.status === "danger") &&
+      (!kw ||
+        [item.title, item.description].some(text =>
+          text?.toLowerCase().includes(kw)
+        ))
+  );
 });
-
-// 筛选条件或切换 tab 时，若处于通知分组则按筛选重新拉取首页
-watch([keyword, unreadOnly, highPriorityOnly, activeKey], () => {
-  if (activeKey.value === "notify" && getNotifyTab()) {
-    void applyNotifyFilter();
-  }
-});
-
-const hasFilter = computed(
-  () =>
-    unreadOnly.value || highPriorityOnly.value || keyword.value.trim() !== ""
+const resultCount = computed(() =>
+  activeKey.value === "notify"
+    ? (activeTab.value?.total ?? filteredList.value.length)
+    : filteredList.value.length
 );
-
-/** 过滤后为空时的文案，区分「本身没有」和「被筛掉了」 */
-const emptyText = computed(() => {
-  if (hasFilter.value) return "没有符合筛选条件的通知";
-  return activeTab.value?.emptyText || t("status.pureNoMessage");
-});
-
-/** 详情视图里当前公告在列表中的位置，用于上一条/下一条 */
-const detailIndex = computed(() => {
-  if (!detailItem.value) return -1;
-  const key = getNoticeKey(detailItem.value);
-  return filteredList.value.findIndex(item => getNoticeKey(item) === key);
-});
-
+const emptyText = computed(() =>
+  hasFilter.value
+    ? "没有符合条件的结果"
+    : activeTab.value?.emptyText || t("status.pureNoMessage")
+);
+const detailIndex = computed(() =>
+  detailQueue.value.findIndex(item => item.id === detailItem.value?.id)
+);
 const canPrevDetail = computed(() => detailIndex.value > 0);
 const canNextDetail = computed(
   () =>
-    detailIndex.value >= 0 && detailIndex.value < filteredList.value.length - 1
+    detailIndex.value >= 0 && detailIndex.value < detailQueue.value.length - 1
 );
 
-function countTabUnread(tab: NoticeTabItem) {
-  return tab.list.filter(item => item.read === false).length;
-}
-
-function getNoticeKey(item: NoticeListItem) {
-  return `${item.type}:${String(item.noticeId ?? item.id)}`;
-}
-
 function getNoticeReadId(item: NoticeListItem) {
-  if (item.noticeId) return item.noticeId;
-
-  const fallbackId = String(item.id);
-  const matchedId = fallbackId.match(/\d+$/)?.[0];
-  return matchedId ?? item.id;
+  return item.noticeId ?? String(item.id).match(/\d+$/)?.[0] ?? item.id;
 }
 
-async function loadNotices(silent = false) {
-  if (!silent) loading.value = true;
-  try {
-    const { data } = await getNoticePanel();
-    const tabs = data.tabs ?? [];
-    const hasActiveKey = tabs.some(item => item.key === activeKey.value);
+function invalidatePage() {
+  clearTimeout(searchTimer);
+  pageId++;
+  notifyBusy.value = false;
+  notifyLoadingMore.value = false;
+  moreFailed.value = false;
+}
 
-    notices.value = tabs;
-    generatedAt.value = data.generatedAt ?? "";
-    activeKey.value = hasActiveKey ? activeKey.value : (tabs[0]?.key ?? "");
-    notifyPageNum.value = 1;
-    // 若当前在通知分组且带了筛选条件，按筛选重新拉首页，保证列表与筛选一致
-    if (activeKey.value === "notify" && hasActiveFilter()) {
-      void applyNotifyFilter();
+async function loadBadge() {
+  const id = ++badgeId;
+  try {
+    const data = resultData(await getUnreadCount());
+    if (id !== badgeId) return;
+    const count = Number(data);
+    if (data == null || !Number.isSafeInteger(count) || count < 0)
+      throw new Error("缺少通知计数");
+    if (drawerVisible.value && noticesNum.value !== count) changed.value = true;
+    noticesNum.value = count;
+    badgeFailed.value = false;
+  } catch {
+    if (id === badgeId) badgeFailed.value = true;
+  }
+}
+
+function loadFirstPage(delay = 0) {
+  invalidatePage();
+  if (!drawerVisible.value || activeKey.value !== "notify" || loading.value)
+    return;
+  listError.value = "";
+  notifyBusy.value = true;
+  if (scrollEl.value) scrollEl.value.scrollTop = 0;
+  if (delay) searchTimer = setTimeout(() => void loadPage(false), delay);
+  else void loadPage(false);
+}
+
+async function loadPage(append: boolean) {
+  const tab = activeTab.value;
+  if (!tab || tab.key !== "notify" || loading.value || !drawerVisible.value)
+    return;
+  if (
+    append &&
+    (!tab.hasMore ||
+      notifyLoadingMore.value ||
+      notifyBusy.value ||
+      listError.value)
+  )
+    return;
+  const id = ++pageId;
+  const next = append ? page + 1 : 1;
+  const keep = append ? tab.list : [];
+  notifyLoadingMore.value = append;
+  notifyBusy.value = !append;
+  moreFailed.value = false;
+  try {
+    const data = resultData(
+      await getNotifyPage({
+        page: next,
+        size: 20,
+        keyword: keyword.value.trim() || undefined,
+        unreadOnly: unreadOnly.value || undefined,
+        priorityOnly: highPriorityOnly.value || undefined
+      })
+    );
+    if (id !== pageId) return;
+    const items = Array.from(
+      new Map([...keep, ...data.list].map(n => [n.id, n])).values()
+    );
+    page = next;
+    Object.assign(tab, data, { list: items });
+    badgeId++;
+    noticesNum.value = data.unread;
+    badgeFailed.value = false;
+    listError.value = "";
+    needsReorder = false;
+  } catch {
+    if (id !== pageId) return;
+    if (append) moreFailed.value = true;
+    else listError.value = "筛选通知失败，请重试";
+  } finally {
+    if (id === pageId) {
+      notifyBusy.value = false;
+      notifyLoadingMore.value = false;
     }
-  } catch (error) {
-    console.error(error);
-    if (!silent) message("加载通知中心失败", { type: "error" });
-  } finally {
-    if (!silent) loading.value = false;
   }
 }
 
-/** 当前是否有激活的筛选条件 */
-function hasActiveFilter() {
-  return (
-    keyword.value.trim() !== "" || unreadOnly.value || highPriorityOnly.value
-  );
-}
-
-/** 取当前通知分组的引用（不可变更新） */
-function getNotifyTab(): NoticeTabItem | undefined {
-  return notices.value.find(t => t.key === "notify");
-}
-
-/** 更新通知分组字段（不可变替换，触发响应） */
-function patchNotifyTab(patch: Partial<NoticeTabItem>) {
-  notices.value = notices.value.map(t =>
-    t.key === "notify" ? { ...t, ...patch } : t
-  );
-}
-
-/** 按当前筛选条件加载通知首页（替换列表） */
-async function applyNotifyFilter() {
-  const tab = getNotifyTab();
-  if (!tab) return;
+async function loadNotices() {
+  const id = ++panelId;
+  clearTimeout(pushTimer);
+  invalidatePage();
+  badgeId++;
+  loading.value = true;
+  listError.value = "";
+  changed.value = false;
   try {
-    const { data } = await getNotifyPage({
-      page: 1,
-      size: NOTIFY_PAGE_SIZE,
-      keyword: keyword.value.trim() || undefined,
-      unreadOnly: unreadOnly.value || undefined,
-      priorityOnly: highPriorityOnly.value || undefined
-    });
-    notifyPageNum.value = 1;
-    patchNotifyTab({
-      list: data.list,
-      total: data.total,
-      unread: data.unread,
-      hasMore: data.hasMore
-    });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-/** 通知分组下滑加载更多 */
-async function loadMoreNotify() {
-  const tab = getNotifyTab();
-  if (!tab?.hasMore || notifyLoadingMore.value) return;
-  notifyLoadingMore.value = true;
-  try {
-    const next = notifyPageNum.value + 1;
-    const { data } = await getNotifyPage({
-      page: next,
-      size: NOTIFY_PAGE_SIZE,
-      keyword: keyword.value.trim() || undefined,
-      unreadOnly: unreadOnly.value || undefined,
-      priorityOnly: highPriorityOnly.value || undefined
-    });
-    notifyPageNum.value = next;
-    patchNotifyTab({
-      list: [...(tab.list ?? []), ...data.list],
-      total: data.total,
-      unread: data.unread,
-      hasMore: data.hasMore
-    });
-  } catch (error) {
-    console.error(error);
-    message("加载更多通知失败", { type: "error" });
+    const data = resultData(await getNoticePanel());
+    if (id !== panelId) return;
+    const tab = data.tabs.find(t => t.key === "notify");
+    if (!tab) throw new Error("缺少通知分组");
+    badgeId++;
+    notices.value = data.tabs;
+    generatedAt.value = data.generatedAt;
+    noticesNum.value =
+      tab.unread ?? tab.list.filter(n => n.read === false).length;
+    badgeFailed.value = false;
+    page = 1;
+    needsReorder = false;
+    if (!activeTab.value) activeKey.value = "notify";
+    loading.value = false;
+    if (scrollEl.value) scrollEl.value.scrollTop = 0;
+    if (hasFilter.value && activeKey.value === "notify") loadFirstPage();
+  } catch {
+    if (id === panelId) listError.value = "通知中心加载失败，请重试";
   } finally {
-    notifyLoadingMore.value = false;
+    if (id === panelId) loading.value = false;
   }
 }
 
-/** 通知列表滚动到底部时触发加载更多 */
-function onNotifyScroll(e: Event) {
-  if (activeKey.value !== "notify") return;
-  const el = e.target as HTMLElement;
-  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) {
-    void loadMoreNotify();
-  }
-}
-
-function openDrawer() {
-  drawerVisible.value = true;
-  closeDetail();
-  loadNotices();
-}
-
-function handleDrawerClosed() {
-  closeDetail();
+function resetFilters() {
   keyword.value = "";
   unreadOnly.value = false;
   highPriorityOnly.value = false;
 }
+watch(activeKey, (_key, old) => {
+  invalidatePage();
+  listError.value = "";
+  const resetting = hasFilter.value;
+  const resetNotice = old === "notify" && resetting;
+  resetFilters();
+  if (scrollEl.value) scrollEl.value.scrollTop = 0;
+  if (resetNotice) needsReorder = true;
+  if (activeKey.value === "notify" && needsReorder && !resetting)
+    loadFirstPage();
+});
+watch([keyword, unreadOnly, highPriorityOnly], ([kw], [prev]) => {
+  if (activeKey.value === "notify")
+    loadFirstPage(kw.trim() && kw !== prev ? 280 : 0);
+});
 
-function updateNoticeRead(item: NoticeListItem) {
-  const noticeKey = getNoticeKey(item);
-  notices.value = notices.value.map(tab => ({
-    ...tab,
-    list: tab.list.map(notice =>
-      getNoticeKey(notice) === noticeKey ? { ...notice, read: true } : notice
-    )
-  }));
+function onNotifyScroll(e: Event) {
+  if (activeKey.value !== "notify" || moreFailed.value || detailItem.value)
+    return;
+  const el = e.target as HTMLElement;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40)
+    void loadPage(true);
 }
 
-async function handleMarkRead(item: NoticeListItem, silent = false) {
-  if (item.read !== false) return;
+function openDrawer() {
+  detailId++;
+  detailItem.value = null;
+  drawerVisible.value = true;
+  void loadNotices();
+}
+function handleDrawerClosed() {
+  if (drawerVisible.value) return;
+  if (loading.value || changed.value) syncBadge();
+  panelId++;
+  detailId++;
+  invalidatePage();
+  loading.value = false;
+  generatedAt.value = "";
+  detailItem.value = null;
+  detailQueue.value = [];
+  notices.value = [];
+  activeKey.value = "notify";
+  resetFilters();
+}
 
-  // 已读状态目前仅公告类（notify）由后端持久化，其余类型只做本地视觉同步
-  if (item.type !== "notify") {
-    updateNoticeRead(item);
+async function handleMarkRead(item: NoticeListItem) {
+  const key = String(item.id);
+  if (
+    item.type !== "notify" ||
+    item.read !== false ||
+    marking.has(key) ||
+    actionLoading.value
+  )
     return;
-  }
-
+  marking.add(key);
   try {
-    await markNoticeRead(getNoticeReadId(item));
-    updateNoticeRead(item);
-    if (!silent) message("已标记为已读", { type: "success" });
-  } catch (error) {
-    console.error(error);
-    if (!silent) message("标记已读失败", { type: "error" });
+    resultData(await markNoticeRead(getNoticeReadId(item)));
+    badgeId++;
+    const tab = notices.value.find(t => t.key === "notify");
+    const match = tab?.list.find(n => n.id === item.id);
+    if (!tab || !match || loading.value || notifyBusy.value) {
+      item.read = true;
+      if (drawerVisible.value && !detailItem.value) await loadNotices();
+      else await loadBadge();
+      return;
+    }
+    if (match.read === false) {
+      match.read = true;
+      noticesNum.value = Math.max(0, noticesNum.value - 1);
+      tab.unread = noticesNum.value;
+      if (changed.value) syncBadge();
+      if (unreadOnly.value) {
+        tab.list = tab.list.filter(n => n.id !== item.id);
+        tab.total = Math.max(0, (tab.total ?? tab.list.length + 1) - 1);
+      }
+    }
+    item.read = true;
+    // 服务端按未读优先排序，已读操作会移动后续页的边界。
+    if (tab.hasMore || notifyLoadingMore.value) {
+      invalidatePage();
+      needsReorder = true;
+      if (!detailItem.value && activeKey.value === "notify") loadFirstPage();
+    }
+  } catch {
+    message("标记已读失败，请重试", { type: "error" });
+  } finally {
+    marking.delete(key);
   }
 }
 
 async function handleMarkAllRead() {
-  if (noticesNum.value === 0) return;
-
+  if (!noticesNum.value || actionLoading.value) return;
   actionLoading.value = true;
   try {
-    const { data } = await markAllNoticeRead();
-    const markedCount = typeof data === "number" ? data : noticesNum.value;
-    message(`已标记 ${markedCount} 条通知为已读`, { type: "success" });
-    // 以服务端为准回读，避免本地乐观置已读后刷新又变回未读
-    await loadNotices(true);
-  } catch (error) {
-    console.error(error);
-    message("全部已读失败", { type: "error" });
+    const count = resultData(await markAllNoticeRead());
+    message(`已标记 ${count ?? noticesNum.value} 条通知为已读`, {
+      type: "success"
+    });
+    if (drawerVisible.value) await loadNotices();
+    else await loadBadge();
+  } catch {
+    message("全部已读失败，请重试", { type: "error" });
   } finally {
     actionLoading.value = false;
   }
 }
 
 function handleNoticeAction(item: NoticeListItem) {
-  if (item.read === false) {
-    handleMarkRead(item, true);
-  }
-
-  // 公告在抽屉内二级视图查看，其它类型带 path 的直接跳转并关闭抽屉
   if (item.type === "notify") {
-    openNoticeDetail(item);
-    return;
-  }
-
-  if (item.path) {
+    savedScroll = scrollEl.value?.scrollTop ?? 0;
+    detailQueue.value = groupNotices(filteredList.value).flatMap(
+      group => group.list
+    );
+    void openNoticeDetail(item);
+  } else if (item.path) {
     drawerVisible.value = false;
     navigateTo(router, item.path);
   }
 }
 
 async function openNoticeDetail(item: NoticeListItem) {
+  const id = ++detailId;
   detailItem.value = item;
+  detailData.value = null;
   detailLoading.value = true;
-  detailData.value = null;
+  detailFailed.value = false;
   try {
-    const { data } = await getSysNoticeDetail(
-      item.noticeId ?? getNoticeReadId(item)
-    );
-    detailData.value = data ?? null;
-  } catch (error) {
-    console.error(error);
-    message("加载公告详情失败", { type: "error" });
+    const data = resultData(await getSysNoticeDetail(getNoticeReadId(item)));
+    if (id !== detailId || !drawerVisible.value) return;
+    if (!data) throw new Error("详情不可用");
+    detailData.value = data;
+    void handleMarkRead(item);
+  } catch {
+    if (id === detailId) detailFailed.value = true;
   } finally {
-    detailLoading.value = false;
+    if (id === detailId) detailLoading.value = false;
   }
-}
-
-function closeDetail() {
-  detailItem.value = null;
-  detailData.value = null;
-  detailLoading.value = false;
 }
 
 function goDetailStep(step: number) {
-  const target = filteredList.value[detailIndex.value + step];
-  if (!target) return;
-  if (target.read === false) handleMarkRead(target, true);
-  openNoticeDetail(target);
+  const item = detailQueue.value[detailIndex.value + step];
+  if (item) void openNoticeDetail(item);
+}
+function closeDetail() {
+  detailId++;
+  detailItem.value = null;
+  detailData.value = null;
+  detailQueue.value = [];
+  if (needsReorder) loadFirstPage();
+  else
+    void nextTick(() => {
+      if (scrollEl.value) scrollEl.value.scrollTop = savedScroll;
+    });
 }
 
-/** 上一次摘要版本；空串表示尚未建立基线 */
-const summaryVersion = ref("");
-
-/**
- * 摘要轮询：**仅作为 WebSocket 断开时的兜底**。
- * <p>
- * 主链路是 WebSocket 推送（公告发布/修改/撤回时服务端主动推一帧）；
- * 推送不可用时（企业网络拦截 WS、代理未配置 upgrade 等）退回低频轮询，
- * 间隔拉长到 5 分钟——只用来兜底漏推，不再承担实时性。
- * </p>
- */
-async function pollNoticeSummary() {
-  try {
-    const { data } = await getNoticeSummary();
-    const version = data?.version ?? "";
-    if (!version) return;
-    if (!summaryVersion.value) {
-      // 首次建立基线，避免刚进页面就重复拉一次全量
-      summaryVersion.value = version;
-      return;
-    }
-    if (version === summaryVersion.value) return;
-    summaryVersion.value = version;
-    await loadNotices(true);
-  } catch (error) {
-    // 轮询失败不打扰用户，下一次 tick 会重试
-    console.warn("通知摘要轮询失败", error);
-  }
-}
-
-/** 兜底轮询间隔：远离实时性诉求，只为最终一致 */
-const FALLBACK_POLL_INTERVAL = 5 * 60_000;
-
-/** WebSocket 是否已连通；断开时启用兜底轮询 */
-const socketConnected = ref(false);
-
-/**
- * 推送去抖：批量创建公告时服务端会连推多帧，合并成一次刷新。
- */
-let pushDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-function refreshByPush() {
-  if (pushDebounceTimer) clearTimeout(pushDebounceTimer);
-  pushDebounceTimer = setTimeout(() => {
-    summaryVersion.value = "";
-    void loadNotices(true);
+// 推送及恢复连接只更新角标。正在查阅的列表由用户决定何时同步，不打断阅读和翻页。
+function syncBadge(signal = false) {
+  if (signal && drawerVisible.value) changed.value = true;
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    if (!document.hidden) void loadBadge();
   }, 300);
 }
-
-/**
- * 页面从后台回到前台时补一次刷新：
- * 标签页休眠期间 WebSocket 可能被浏览器挂起，推送有丢失可能。
- */
 function onVisibilityChange() {
-  if (!document.hidden) {
-    void loadNotices(true);
-  }
+  if (!document.hidden) syncBadge();
 }
-
+let disconnected = false;
 const noticeSocket = new NoticeSocket({
   getToken: () => getToken()?.accessToken,
   onMessage: msg => {
-    // 只认业务变更信号，收到即刷新面板
-    if (msg.type === "NOTICE_CHANGED") {
-      refreshByPush();
-    }
+    if (msg.type === "NOTICE_CHANGED") syncBadge(true);
   },
   onStatus: status => {
     socketConnected.value = status === "open";
+    if (status === "closed") disconnected = true;
+    if (status === "open" && disconnected) {
+      disconnected = false;
+      syncBadge(true);
+    }
   }
 });
-
 onMounted(() => {
-  loadNotices(true);
-  // 主链路：服务端主动推送
+  void loadBadge();
   noticeSocket.connect();
   document.addEventListener("visibilitychange", onVisibilityChange);
-  // 兜底：WS 未连通时才轮询，间隔 5 分钟
   pollTimer = setInterval(() => {
-    if (document.hidden || detailLoading.value) return;
-    if (socketConnected.value) return;
-    void pollNoticeSummary();
-  }, FALLBACK_POLL_INTERVAL);
+    if (!document.hidden && (!socketConnected.value || badgeFailed.value))
+      void loadBadge();
+  }, 5 * 60_000);
 });
-
 onBeforeUnmount(() => {
   noticeSocket.disconnect();
   document.removeEventListener("visibilitychange", onVisibilityChange);
-  if (pushDebounceTimer) clearTimeout(pushDebounceTimer);
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = null;
+  clearTimeout(pushTimer);
+  clearInterval(pollTimer);
+  invalidatePage();
+  badgeId++;
+  detailId++;
+  panelId++;
 });
 </script>
 
@@ -479,10 +452,17 @@ onBeforeUnmount(() => {
       'select-none',
       noticesNum !== 0 && 'mr-[10px]'
     ]"
-    :aria-label="`通知中心，${noticesNum} 条未读`"
+    :aria-label="
+      badgeFailed
+        ? '通知中心，未读数同步失败'
+        : `通知中心，${noticesNum} 条未读`
+    "
     @click="openDrawer"
   >
-    <el-badge :value="noticesNum === 0 ? '' : noticesNum" :max="99">
+    <el-badge
+      :value="badgeFailed ? '!' : noticesNum === 0 ? '' : noticesNum"
+      :max="99"
+    >
       <span class="notice-trigger__icon">
         <IconifyIconOffline :icon="BellIcon" />
       </span>
@@ -492,7 +472,8 @@ onBeforeUnmount(() => {
   <el-drawer
     v-model="drawerVisible"
     direction="rtl"
-    size="440px"
+    size="min(460px, 100vw)"
+    title="通知中心"
     :with-header="false"
     class="notice-drawer"
     @closed="handleDrawerClosed"
@@ -504,19 +485,11 @@ onBeforeUnmount(() => {
           <div class="notice-panel__head-main">
             <h3 class="notice-panel__title">通知中心</h3>
             <p class="notice-panel__subtitle">
-              <template v-if="totalNum">
-                共 {{ totalNum }} 条<template v-if="noticesNum">
-                  ·
-                  <b class="notice-panel__unread">{{ noticesNum }} 条未读</b>
-                </template>
-                <template v-if="highPriorityNum">
-                  ·
-                  <b class="notice-panel__priority"
-                    >{{ highPriorityNum }} 条高优先级</b
-                  >
-                </template>
-              </template>
-              <template v-else>{{ t("status.pureNoMessage") }}</template>
+              <span v-if="badgeFailed">未读数同步失败</span>
+              <b v-else-if="noticesNum" class="notice-panel__unread"
+                >{{ noticesNum }} 条未读公告</b
+              >
+              <span v-else-if="!loading && !listError">暂无未读公告</span>
             </p>
           </div>
           <div class="notice-panel__head-actions">
@@ -537,7 +510,11 @@ onBeforeUnmount(() => {
               size="small"
               type="primary"
               :loading="actionLoading"
-              :disabled="noticesNum === 0"
+              :disabled="
+                noticesNum === 0 || loading || notifyBusy || !!listError
+              "
+              aria-label="全部已读"
+              title="将全部可见公告标记为已读，包括筛选外的公告"
               @click="handleMarkAllRead"
             >
               <IconifyIconOffline
@@ -545,7 +522,11 @@ onBeforeUnmount(() => {
                 :icon="DoneIcon"
                 class="mr-[3px]"
               />
-              全部已读
+              {{
+                hasFilter || activeKey !== "notify"
+                  ? "全部公告已读"
+                  : "全部已读"
+              }}
             </el-button>
             <el-button
               text
@@ -558,38 +539,64 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <div v-if="notices.length" class="notice-panel__toolbar">
+        <div v-if="notices.length && !listError" class="notice-panel__toolbar">
           <el-segmented
             v-model="activeKey"
             :options="segmentOptions"
             size="small"
             class="notice-panel__segmented"
           />
+          <el-input
+            v-model="keyword"
+            clearable
+            placeholder="搜索标题或内容"
+            aria-label="搜索标题或内容"
+          />
           <div class="notice-panel__filters">
-            <el-input
-              v-model="keyword"
-              size="small"
-              clearable
-              placeholder="搜索标题或内容"
-              class="notice-panel__search"
-            />
-            <el-checkbox v-model="unreadOnly" size="small" label="只看未读" />
             <el-checkbox
+              v-if="activeKey === 'notify'"
+              v-model="unreadOnly"
+              size="small"
+              label="只看未读"
+            />
+            <el-checkbox
+              v-if="activeKey !== 'message'"
               v-model="highPriorityOnly"
               size="small"
-              label="只看高优先级"
+              label="高优先级"
             />
+            <el-button
+              v-if="hasFilter"
+              size="small"
+              link
+              type="primary"
+              @click="resetFilters"
+              >清空筛选</el-button
+            >
+            <span role="status" class="notice-panel__count">{{
+              notifyBusy || loading ? "查询中…" : "共 " + resultCount + " 条"
+            }}</span>
           </div>
+          <el-button
+            v-if="changed"
+            size="small"
+            plain
+            type="primary"
+            @click="loadNotices"
+            >有更新，点击同步列表</el-button
+          >
         </div>
 
-        <div v-loading="loading" class="notice-panel__body">
-          <el-empty
-            v-if="notices.length === 0"
-            :description="t('status.pureNoMessage')"
-            :image-size="72"
-          />
+        <div v-loading="loading || notifyBusy" class="notice-panel__body">
+          <div v-if="listError" class="notice-panel__error" role="alert">
+            {{ listError }}
+            <el-button type="primary" text @click="loadNotices">重试</el-button>
+            <el-button v-if="hasFilter" text @click="resetFilters"
+              >清空筛选</el-button
+            >
+          </div>
           <div
-            v-else
+            v-else-if="notices.length && !notifyBusy && !loading"
             ref="scrollEl"
             class="notice-panel__scroll"
             @scroll="onNotifyScroll"
@@ -611,14 +618,19 @@ onBeforeUnmount(() => {
                 >
                   加载中…
                 </span>
-                <span v-else class="notice-panel__more-hint">下滑加载更多</span>
+                <el-button v-else type="primary" text @click="loadPage(true)">{{
+                  moreFailed ? "加载失败，点击重试" : "加载更多"
+                }}</el-button>
               </div>
             </div>
           </div>
         </div>
 
         <footer v-if="generatedAt" class="notice-panel__foot">
-          最近同步：{{ generatedAt }}
+          <span :class="{ 'notice-panel__online': socketConnected }">{{
+            socketConnected ? "实时推送已连接" : "定时同步"
+          }}</span>
+          <span>面板更新于 {{ generatedAt }}</span>
         </footer>
       </template>
 
@@ -649,7 +661,11 @@ onBeforeUnmount(() => {
           </div>
         </header>
 
-        <div v-loading="detailLoading" class="notice-panel__body is-detail">
+        <div
+          :key="detailItem.id"
+          v-loading="detailLoading"
+          class="notice-panel__body is-detail"
+        >
           <el-scrollbar class="notice-panel__scroll">
             <article v-if="detailData" class="notice-detail">
               <h3 class="notice-detail__title">
@@ -678,11 +694,19 @@ onBeforeUnmount(() => {
                 {{ detailData.content || "暂无内容" }}
               </div>
             </article>
-            <el-empty
-              v-else-if="!detailLoading"
-              description="暂无内容"
-              :image-size="72"
-            />
+            <div
+              v-else-if="detailFailed"
+              class="notice-panel__error"
+              role="alert"
+            >
+              公告详情加载失败
+              <el-button
+                text
+                type="primary"
+                @click="openNoticeDetail(detailItem)"
+                >重试</el-button
+              >
+            </div>
           </el-scrollbar>
         </div>
       </template>
@@ -707,7 +731,7 @@ onBeforeUnmount(() => {
   }
 }
 
-.notice-drawer :deep(.el-drawer__body) {
+:global(.notice-drawer .el-drawer__body) {
   padding: 0;
   overflow: hidden;
 }
@@ -722,7 +746,8 @@ onBeforeUnmount(() => {
 .notice-panel__head {
   display: flex;
   flex: 0 0 auto;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: var(--ra-space-xs);
   align-items: flex-start;
   justify-content: space-between;
   padding: 16px 18px 12px;
@@ -766,6 +791,10 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
   gap: 2px;
   align-items: center;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 /* ---------- 工具栏 ---------- */
@@ -783,15 +812,31 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-.notice-panel__filters {
-  display: flex;
-  gap: 12px;
-  align-items: center;
+.notice-panel__count {
+  margin-left: auto;
+  font-size: var(--ra-font-xs);
+  color: var(--el-text-color-secondary);
 }
 
-.notice-panel__search {
-  flex: 1;
-  min-width: 0;
+.notice-panel__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ra-space-xs);
+  align-items: center;
+
+  :deep(.el-checkbox) {
+    margin-right: 0;
+  }
+}
+
+.notice-panel__error {
+  padding: var(--ra-space-lg);
+  font-size: var(--ra-font-base);
+  text-align: center;
+}
+
+.notice-panel__online {
+  color: var(--el-color-success);
 }
 
 /* ---------- 列表 ---------- */
@@ -826,7 +871,11 @@ onBeforeUnmount(() => {
 }
 
 .notice-panel__foot {
+  display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--ra-space-2xs);
+  justify-content: space-between;
   padding: 10px 18px;
   font-size: 12px;
   line-height: 18px;

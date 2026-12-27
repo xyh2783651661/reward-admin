@@ -99,7 +99,7 @@ function handleMarkRead() {
       <div class="notice-footer">
         <span class="notice-time">
           <IconifyIconOffline :icon="TimeLine" />
-          {{ noticeItem.datetime || "刚刚" }}
+          {{ noticeItem.datetime || "时间未知" }}
         </span>
         <div class="notice-actions">
           <template v-if="noticeItem.type === 'notify'">
@@ -113,9 +113,15 @@ function handleMarkRead() {
             </button>
             <span v-else class="notice-read-state">已读</span>
           </template>
-          <span v-if="isActionable" class="notice-open-link">
+          <button
+            v-if="isActionable"
+            type="button"
+            class="notice-open-link"
+            :aria-label="'打开' + noticeItem.title"
+            @click.stop="handleAction"
+          >
             {{ noticeItem.actionText || "查看详情" }}
-          </span>
+          </button>
         </div>
       </div>
     </div>
@@ -206,6 +212,7 @@ function handleMarkRead() {
 .notice-header,
 .notice-footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   justify-content: space-between;
@@ -264,6 +271,7 @@ function handleMarkRead() {
 
 .notice-time {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
   min-width: 0;
@@ -297,5 +305,12 @@ function handleMarkRead() {
 .notice-open-link::after {
   margin-left: 2px;
   content: "›";
+}
+
+.notice-open-link {
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
 }
 </style>
