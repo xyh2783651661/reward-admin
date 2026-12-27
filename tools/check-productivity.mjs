@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import ts from "typescript";
+
+function load(path) {
+  const { outputText } = ts.transpileModule(
+    readFileSync(new URL("../src/" + path, import.meta.url), "utf8"),
+    {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS
+      }
+    }
+  );
+  const exports = {};
+  new Function("exports", outputText)(exports);
+  return exports;
+}
+
+const { draftFrom, copyText, sameDraft, review, readDraft, draftKey } = load(
+  "views/content/publish/drafts.ts"
+);
+
+test("复制编辑中的内容保留署名，标签只加一次井号", () => {
+  const base = draftFrom({ title: "之前", content: "正文", tags: ["#旅行"] });
+  const draft = { ...base, title: "已修改", tags: "##旅行，山 #海" };
+  assert.equal(
+    copyText(draft, "摄影署名"),
+    "已修改\n\n正文\n\n#旅行 #山 #海\n\n摄影署名"
+  );
+  assert.equal(sameDraft(base, draft), false);
+  assert.equal(copyText(draftFrom(), "署名"), "");
+});
+
+test("不同账号、内容包与平台隔离，草稿和基准版本可恢复", () => {
+  const base = draftFrom({ title: "原始标题" });
+  const draft = { ...base, title: "修改后" };
+  assert.deepEqual(readDraft(JSON.stringify({ base, draft })), { base, draft });
+  assert.equal(readDraft("{bad"), undefined);
+  assert.equal(readDraft('{"draft":{}}'), undefined);
+  assert.equal(
+    new Set([
+      draftKey("u", 1, "a"),
+      draftKey("v", 1, "a"),
+      draftKey("u", 2, "a"),
+      draftKey("u", 1, "b")
+    ]).size,
+    4
+  );
+});
+
+test("发布检查覆盖未生成、未提交、正文字数和重复标签", () => {
+  const p = {
+    titleMax: 10,
+    contentMin: 2,
+    contentMax: 20,
+    tagMin: 1,
+    tagMax: 2
+  };
+  const d = { title: "标题", content: "文字", tags: "春天" };
+  assert.deepEqual(review(p, d, true, false), []);
+  assert.deepEqual(
+    review(p, { ...d, tags: "春天 #春天", content: " " }, false, true),
+    ["未生成", "有未保存的修改", "正文字数不符合要求", "标签重复"]
+  );
+});

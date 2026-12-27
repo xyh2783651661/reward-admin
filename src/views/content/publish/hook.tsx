@@ -629,7 +629,7 @@ export function usePublishPackage() {
     if (!detail.value?.id) return;
     confirming.value = true;
     try {
-      await confirmPublishPackage(detail.value.id);
+      resultData(await confirmPublishPackage(detail.value.id));
       message("已确认，外部程序可领取该内容包", { type: "success" });
       await reloadDetail();
     } finally {
@@ -701,42 +701,11 @@ export function usePublishPackage() {
     if (!detail.value?.id) return;
     saving.value[code] = true;
     try {
-      await updatePublishContent(detail.value.id, code, payload);
+      resultData(await updatePublishContent(detail.value.id, code, payload));
       message("已保存", { type: "success" });
       await reloadDetail();
     } finally {
       saving.value[code] = false;
-    }
-  }
-
-  /**
-   * 拼装一键复制文本：标题 + 正文 + 标签 + 版权署名。
-   * 与后端 credit_line 的处理口径一致——有则附上，无则跳过。
-   */
-  function buildCopyText(code: string) {
-    const c = contentOf(code);
-    if (!c) return "";
-    const parts: string[] = [];
-    if (c.title) parts.push(c.title);
-    if (c.content) parts.push(c.content);
-    if (c.tags?.length) {
-      parts.push(c.tags.map(t => (t.startsWith("#") ? t : `#${t}`)).join(" "));
-    }
-    if (c.creditLine) parts.push(c.creditLine);
-    return parts.join("\n\n");
-  }
-
-  async function copyContent(code: string) {
-    const text = buildCopyText(code);
-    if (!text) {
-      message("该平台暂无文案", { type: "warning" });
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      message("已复制到剪贴板", { type: "success" });
-    } catch {
-      message("复制失败，请手动选择文本复制", { type: "error" });
     }
   }
 
@@ -852,8 +821,6 @@ export function usePublishPackage() {
     saving,
     contentOf,
     saveContent,
-    buildCopyText,
-    copyContent,
     pickerVisible,
     pickerLoading,
     pickerImages,

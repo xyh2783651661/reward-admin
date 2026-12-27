@@ -1,6 +1,24 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { useUserStoreHook } from "@/store/modules/user";
+import { ElMessageBox } from "element-plus";
+import {
+  draftFrom,
+  sameDraft,
+  parseTags,
+  copyText,
+  review,
+  draftKey,
+  readDraft,
+  type Draft
+} from "./drafts";
+import { getErrorMessage } from "@/utils/error";
+import {
+  onBeforeRouteLeave,
+  onBeforeRouteUpdate,
+  useRoute,
+  useRouter
+} from "vue-router";
 import {
   PUBLISH_ROUTES,
   gotoPublishPlatform,
@@ -94,7 +112,6 @@ const {
   saving,
   contentOf,
   saveContent,
-  copyContent,
   pickerVisible,
   pickerLoading,
   pickerImages,
@@ -177,88 +194,201 @@ function packageStatusType(status?: string): TagType {
 }
 
 // ========== 文案编辑草稿 ==========
-type ContentDraft = { title: string; content: string; tags: string };
-
-/** key = platformCode；先落到草稿，保存成功后再回写详情，避免直接改脏数据 */
-const drafts = ref<Record<string, ContentDraft>>({});
-
-/**
- * 草稿初始化时的后端值快照。
- * 用于刷新详情后判断「这份草稿用户到底改没改过」——
- * 只有与快照一致（即未编辑）才允许用后端新值覆盖，
- * 否则会把用户还没保存的修改无声吞掉。
- */
-const draftBaseline = ref<Record<string, ContentDraft>>({});
-
+const user = useUserStoreHook();
+const drafts = ref<Record<string, Draft>>({});
+const bases = ref<Record<string, Draft>>({});
+const recovered = ref<string[]>([]);
+const storageFailed = ref(false);
+const diffCode = ref("");
+const changes = computed(() =>
+  Object.keys(drafts.value).filter(
+    code => !sameDraft(drafts.value[code], bases.value[code])
+  )
+);
+const locked = computed(
+  () => changes.value.length > 0 || Object.values(saving.value).some(Boolean)
+);
+function key(code: string) {
+  return draftKey(user.username, detail.value.id, code);
+}
 function draftOf(code: string) {
-  const c = contentOf(code);
   if (!drafts.value[code]) {
-    const init: ContentDraft = {
-      title: c?.title ?? "",
-      content: c?.content ?? "",
-      tags: (c?.tags ?? []).map(t => t.replace(/^#/, "")).join(" ")
-    };
-    drafts.value[code] = init;
-    draftBaseline.value[code] = { ...init };
+    const saved = draftFrom(contentOf(code));
+    drafts.value[code] = { ...saved };
+    bases.value[code] = saved;
   }
   return drafts.value[code];
 }
-
-/** 切换内容包时清空草稿，防止残留上一个包的编辑内容 */
 function resetDrafts() {
   drafts.value = {};
-  draftBaseline.value = {};
+  bases.value = {};
+  recovered.value = [];
+  diffCode.value = "";
+  storageFailed.value = false;
 }
-
-/**
- * 详情刷新后同步草稿。
- * <p>
- * 草稿是惰性初始化的，一旦建好就不再跟随后端数据变化：
- * 进详情时文案还是空的 → 草稿被缓存成空串 → 生成完刷新详情，
- * 输入框依旧是空的，看起来就像「生成了但没回显」。
- * 这里把未编辑的草稿丢弃，下次渲染时 draftOf 会重新取后端值；
- * 已编辑的则原样保留。
- */
-function syncDrafts() {
-  for (const code of Object.keys(drafts.value)) {
-    const base = draftBaseline.value[code];
-    const cur = drafts.value[code];
-    if (
-      base &&
-      cur.title === base.title &&
-      cur.content === base.content &&
-      cur.tags === base.tags
-    ) {
-      delete drafts.value[code];
-      delete draftBaseline.value[code];
+function persist() {
+  if (!detail.value || !user.username) return;
+  try {
+    for (const [code, draft] of Object.entries(drafts.value)) {
+      if (sameDraft(draft, bases.value[code]))
+        sessionStorage.removeItem(key(code));
+      else
+        sessionStorage.setItem(
+          key(code),
+          JSON.stringify({ base: bases.value[code], draft })
+        );
     }
+    storageFailed.value = false;
+  } catch {
+    storageFailed.value = true;
   }
 }
-
-// 详情被替换即视为刷新（生成、保存、确认、换图都会走到），统一同步草稿
+watch(drafts, persist, { deep: true });
 watch(
-  () => detail.value,
-  () => syncDrafts()
+  detail,
+  (current, prev) => {
+    if (!current || String(current.id) !== String(prev?.id)) resetDrafts();
+    if (!current) return;
+    for (const p of enabledPlatforms()) {
+      const code = p.code;
+      if (changes.value.includes(code)) continue;
+      const saved = draftFrom(contentOf(code));
+      let cached: ReturnType<typeof readDraft>;
+      try {
+        if (user.username)
+          cached = readDraft(sessionStorage.getItem(key(code)));
+      } catch {
+        storageFailed.value = true;
+      }
+      if (cached && !sameDraft(cached.draft, saved)) {
+        drafts.value[code] = cached.draft;
+        bases.value[code] = cached.base;
+        if (!recovered.value.includes(code)) recovered.value.push(code);
+      } else {
+        drafts.value[code] = { ...saved };
+        bases.value[code] = saved;
+      }
+    }
+  },
+  { flush: "sync" }
 );
-
-function parseTags(text: string) {
-  return text
-    .split(/[\s,，#]+/)
-    .map(t => t.trim())
-    .filter(Boolean);
+function conflict(code: string) {
+  return (
+    changes.value.includes(code) &&
+    !sameDraft(bases.value[code], draftFrom(contentOf(code)))
+  );
 }
-
+function discard(code: string) {
+  const saved = draftFrom(contentOf(code));
+  drafts.value[code] = { ...saved };
+  bases.value[code] = saved;
+  recovered.value = recovered.value.filter(c => c !== code);
+  diffCode.value = "";
+  persist();
+}
 async function handleSave(code: string) {
-  const d = draftOf(code);
-  await saveContent(code, {
-    title: d.title,
-    content: d.content,
-    tags: parseTags(d.tags)
-  });
-  // 已落库，丢弃草稿与快照，下次渲染直接取后端值
-  delete drafts.value[code];
-  delete draftBaseline.value[code];
+  if (!detail.value || saving.value[code]) return;
+  const id = detail.value.id;
+  if (conflict(code)) {
+    try {
+      await ElMessageBox.confirm(
+        "服务端文案已变化。确定用当前草稿覆盖吗？",
+        "确认覆盖",
+        { type: "warning" }
+      );
+    } catch {
+      return;
+    }
+  }
+  if (detail.value?.id !== id) return;
+  const d = { ...draftOf(code) };
+  try {
+    await saveContent(code, { ...d, tags: parseTags(d.tags) });
+    if (detail.value?.id !== id) return;
+    if (sameDraft(d, drafts.value[code])) discard(code);
+    else {
+      bases.value[code] = draftFrom(contentOf(code));
+      persist();
+    }
+  } catch (e) {
+    message(getErrorMessage(e, "保存失败，已保留草稿"), { type: "error" });
+  }
 }
+async function copyContent(code: string) {
+  const text = copyText(draftOf(code), contentOf(code)?.creditLine);
+  if (!text) return message("该平台暂无文案", { type: "warning" });
+  try {
+    await navigator.clipboard.writeText(text);
+    message(
+      changes.value.includes(code) ? "已复制当前草稿" : "已复制到剪贴板",
+      { type: "success" }
+    );
+  } catch {
+    message("复制失败，请手动选择文本复制", { type: "error" });
+  }
+}
+function protectTab(e: BeforeUnloadEvent) {
+  if (route.path === pagePath && changes.value.length) {
+    persist();
+    e.preventDefault();
+    e.returnValue = "";
+  }
+}
+onMounted(() => window.addEventListener("beforeunload", protectTab));
+onBeforeUnmount(() => window.removeEventListener("beforeunload", protectTab));
+async function allowLeave() {
+  if (!changes.value.length) return true;
+  persist();
+  try {
+    await ElMessageBox.confirm(
+      storageFailed.value || !user.username
+        ? "草稿暂存失败，离开将丢失修改。"
+        : "修改尚未提交，已暂存在此标签页。关闭标签页会丢失草稿。",
+      "离开编辑页？",
+      {
+        confirmButtonText: "离开",
+        cancelButtonText: "继续编辑",
+        type: "warning"
+      }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+onBeforeRouteLeave(allowLeave);
+onBeforeRouteUpdate((to, from) =>
+  to.query.packageId !== from.query.packageId ? allowLeave() : true
+);
+const checks = computed(() =>
+  detailPlatforms.value
+    .filter(p => p.enabled === 1 && p.assetType !== "video")
+    .map(p => {
+      const c = contentOf(p.code);
+      const issues = review(
+        p,
+        drafts.value[p.code] ?? draftFrom(c),
+        c?.status === "generated",
+        changes.value.includes(p.code)
+      );
+      return { name: p.name, code: p.code, issues };
+    })
+);
+const missingImages = computed(() => !detail.value?.images?.length);
+const incomplete = computed(
+  () =>
+    missingImages.value ||
+    !checks.value.length ||
+    checks.value.some(c => c.issues.length)
+);
+const serverText = computed(() =>
+  copyText(draftFrom(contentOf(diffCode.value)))
+);
+const editingText = computed(() =>
+  diffCode.value && drafts.value[diffCode.value]
+    ? copyText(drafts.value[diffCode.value])
+    : ""
+);
 
 // ========== 准备内容包 ==========
 const createVisible = ref(false);
@@ -314,7 +444,7 @@ function fromRecords() {
   );
 }
 
-function returnToList() {
+async function returnToList() {
   if (fromRecords()) {
     router.back();
     return;
@@ -323,13 +453,13 @@ function returnToList() {
     const query = { ...route.query };
     delete query.packageId;
     delete query.platformCode;
-    void router.replace({ path: pagePath, query });
+    await router.replace({ path: pagePath, query });
+    return;
   }
-  backToList();
+  if (await allowLeave()) backToList();
 }
 
 async function viewDetail(id: number) {
-  resetDrafts();
   await openDetail(id);
   if (String(activePackage.value) !== String(id)) return;
   activeTab.value = detailPlatforms.value[0]?.code ?? "";
@@ -522,6 +652,7 @@ watch(
             <el-button
               v-perms="'publishPackage:index:prepare'"
               :icon="useRenderIcon(Picture)"
+              :disabled="locked"
               @click="openPicker()"
             >
               换一批图
@@ -531,6 +662,7 @@ watch(
               type="primary"
               :loading="generating"
               :icon="useRenderIcon(Refresh)"
+              :disabled="locked"
               @click="handleGenerate()"
             >
               生成文案
@@ -539,6 +671,7 @@ watch(
               v-perms="'publishPackage:index:generate'"
               :loading="generating"
               :icon="useRenderIcon(MagicStick)"
+              :disabled="locked"
               @click="handleForceRegenerate"
             >
               强制重生成
@@ -547,7 +680,9 @@ watch(
               v-perms="'publishPackage:index:confirm'"
               type="success"
               :loading="confirming"
-              :disabled="detail?.status === 'ready'"
+              :disabled="
+                locked || incomplete || generating || detail?.status === 'ready'
+              "
               :icon="useRenderIcon(CircleCheck)"
               @click="handleConfirm"
             >
@@ -557,7 +692,9 @@ watch(
               v-perms="'publishPackage:index:download'"
               type="warning"
               :loading="downloading && downloadingId === detail?.id"
-              :disabled="downloading && downloadingId !== detail?.id"
+              :disabled="
+                locked || (downloading && downloadingId !== detail?.id)
+              "
               :icon="useRenderIcon(Download)"
               @click="handleDownload()"
             >
@@ -570,6 +707,7 @@ watch(
             <el-button
               v-perms="'publishPackage:index:download'"
               :icon="useRenderIcon(DocumentCopy)"
+              :disabled="locked"
               @click="handleExportJson()"
             >
               复制清单 JSON
@@ -578,6 +716,47 @@ watch(
         </div>
       </template>
 
+      <section v-if="detail" class="preflight" aria-label="发布前检查">
+        <b>发布前检查</b>
+        <span v-if="missingImages">尚未选图</span
+        ><span v-if="!checks.length">暂无已启用的图文平台</span>
+        <el-button
+          v-for="item in checks"
+          :key="item.code"
+          link
+          :type="item.issues.length ? 'warning' : 'success'"
+          @click="activeTab = item.code"
+        >
+          {{ item.name }} · {{ item.issues.join("、") || "已通过" }}
+        </el-button>
+        <p v-if="changes.length" role="status">
+          {{
+            storageFailed || !user.username
+              ? "无法暂存，请及时保存"
+              : recovered.length
+                ? "已恢复此标签页的草稿"
+                : "草稿已暂存在此标签页"
+          }}。请保存或放弃修改后再生成、导出或确认发布。
+        </p>
+      </section>
+      <el-dialog
+        :model-value="!!diffCode"
+        title="文案对比"
+        width="min(840px, 94vw)"
+        append-to-body
+        @close="diffCode = ''"
+      >
+        <div class="compare">
+          <section>
+            <b>服务端版本</b>
+            <pre>{{ serverText || "空" }}</pre>
+          </section>
+          <section>
+            <b>当前草稿</b>
+            <pre>{{ editingText || "空" }}</pre>
+          </section>
+        </div>
+      </el-dialog>
       <div v-if="detail" class="detail-body">
         <!-- 左：图片序列 -->
         <div class="image-col">
@@ -794,6 +973,24 @@ watch(
                   </el-link>
                 </div>
 
+                <div v-if="changes.includes(p.code)" class="preflight">
+                  <span>{{
+                    conflict(p.code) ? "服务端版本已变化" : "未保存"
+                  }}</span>
+                  <el-button link type="primary" @click="diffCode = p.code"
+                    >对比文案</el-button
+                  >
+                  <el-popconfirm
+                    title="放弃本平台修改，恢复服务端版本？"
+                    @confirm="discard(p.code)"
+                  >
+                    <template #reference
+                      ><el-button link :disabled="saving[p.code]"
+                        >放弃修改</el-button
+                      ></template
+                    ></el-popconfirm
+                  >
+                </div>
                 <div class="pane-actions">
                   <el-button
                     v-perms="'publishPackage:index:edit'"
@@ -814,6 +1011,7 @@ watch(
                     v-perms="'publishPackage:index:generate'"
                     :loading="generating"
                     :icon="useRenderIcon(Refresh)"
+                    :disabled="locked"
                     @click="handleGenerate([p.code], true)"
                   >
                     重生成该平台
@@ -1181,5 +1379,38 @@ watch(
     font-size: var(--ra-font-sm);
     color: var(--el-text-color-secondary);
   }
+}
+
+.preflight {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+}
+
+.preflight p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--el-text-color-regular);
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 16px;
+}
+
+.compare pre {
+  max-height: 55vh;
+  padding: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--el-fill-color-light);
 }
 </style>
