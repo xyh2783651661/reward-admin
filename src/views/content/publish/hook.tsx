@@ -1,10 +1,10 @@
 import { ref, reactive, computed, onScopeDispose } from "vue";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { useRouter } from "vue-router";
 import { message } from "@/utils/message";
 import { formatBytes } from "@pureadmin/utils";
 import { useDownload } from "@/hooks/useDownload";
-import { getPublishRecordPage } from "@/api/publish-record";
-import type { PublishRecord } from "@/api/publish-record";
+import { getPackageResults, type PackageResult } from "@/api/publish-record";
 import { gotoPublishRecords } from "../publish-nav";
 import { ElMessageBox } from "element-plus";
 import {
@@ -89,16 +89,8 @@ function formatDateTime(v?: string | null) {
     .slice(0, 19);
 }
 
-/** 某个「包 × 平台」当前的发布结果：最后一次尝试 + 累计失败次数 */
-type PlatformPublishResult = { latest: PublishRecord; failedCount: number };
-
 /** 已进入发布环节的包状态：这些状态下列表才展示各平台发布结果 */
 const PUBLISHABLE_STATUSES = ["ready", "publishing", "published", "failed"];
-
-function isNewerRecord(a: PublishRecord, b: PublishRecord) {
-  if (a.attemptNo !== b.attemptNo) return a.attemptNo > b.attemptNo;
-  return String(a.finishedAt ?? "") > String(b.finishedAt ?? "");
-}
 
 export function usePublishPackage() {
   const router = useRouter();
@@ -108,53 +100,31 @@ export function usePublishPackage() {
   const dataList = ref<PublishPackage[]>([]);
   const platformMap = ref<Record<string, PublishPlatform>>({});
 
-  /**
-   * 列表页各包的平台发布结果：packageId → platformCode → 结果。
-   *
-   * 内容包本身只有一个包级状态，表达不了「抖音成功、小红书失败」；
-   * 真实结果在发布记录流水里。这里用当前页日期区间一次性拉回来按包聚合，
-   * 避免列表上看到「已发布」却要逐个点进去才知道哪个平台出了问题。
-   */
-  const publishResults = ref<
-    Record<number, Record<string, PlatformPublishResult>>
-  >({});
+  const publishResults = ref<Record<number, Record<string, PackageResult>>>({});
+  const resultsLoading = ref(false);
+  const resultsError = ref("");
+  const listError = ref("");
   let resultsRequestId = 0;
-
   async function loadPublishResults(rows: PublishPackage[]) {
-    const requestId = ++resultsRequestId;
-    const dates = rows
-      .map(r => r.bizDate)
-      .filter(Boolean)
-      .sort();
-    if (!dates.length) {
-      publishResults.value = {};
-      return;
-    }
+    const id = ++resultsRequestId;
+    publishResults.value = {};
+    resultsError.value = "";
+    resultsLoading.value = rows.length > 0;
+    if (!rows.length) return;
     try {
-      const { data } = await getPublishRecordPage({
-        startDate: dates[0],
-        endDate: dates[dates.length - 1],
-        current: 1,
-        size: 200
-      });
-      // 翻页或重复刷新时，丢弃过期响应
-      if (requestId !== resultsRequestId) return;
-      const ids = new Set(rows.map(r => r.id));
-      const map: Record<number, Record<string, PlatformPublishResult>> = {};
-      for (const rec of data?.records ?? []) {
-        if (!rec.packageId || !ids.has(rec.packageId)) continue;
-        const bucket = (map[rec.packageId] ??= {});
-        const entry = bucket[rec.platformCode] ?? {
-          latest: rec,
-          failedCount: 0
-        };
-        if (isNewerRecord(rec, entry.latest)) entry.latest = rec;
-        if (rec.status === "failed") entry.failedCount++;
-        bucket[rec.platformCode] = entry;
+      const items = resultData(await getPackageResults(rows.map(r => r.id)));
+      if (id !== resultsRequestId) return;
+      const map: Record<number, Record<string, PackageResult>> = {};
+      for (const item of items) {
+        const bucket = (map[item.packageId] ??= Object.create(null));
+        bucket[item.platformCode] = item;
       }
       publishResults.value = map;
-    } catch {
-      if (requestId === resultsRequestId) publishResults.value = {};
+    } catch (e) {
+      if (id === resultsRequestId)
+        resultsError.value = getErrorMessage(e, "平台发布结果加载失败");
+    } finally {
+      if (id === resultsRequestId) resultsLoading.value = false;
     }
   }
 
@@ -250,6 +220,11 @@ export function usePublishPackage() {
       prop: "publishResults",
       minWidth: 280,
       cellRenderer: ({ row }) => {
+        if (resultsLoading.value) return <span>查询中…</span>;
+        if (resultsError.value)
+          return (
+            <span class="text-[var(--el-color-warning)]">结果暂不可用</span>
+          );
         const results = publishResults.value[row.id] ?? {};
         const hasRecord = Object.keys(results).length > 0;
         if (!hasRecord && !PUBLISHABLE_STATUSES.includes(row.status)) {
@@ -271,7 +246,7 @@ export function usePublishPackage() {
             {codes.map(code => {
               const name = platformMap.value[code]?.name ?? code;
               const result = results[code];
-              const status = result?.latest.status;
+              const status = result?.status;
               const type =
                 status === "success"
                   ? "success"
@@ -286,14 +261,25 @@ export function usePublishPackage() {
                     : "待发布";
               const tip =
                 status === "failed"
-                  ? (result.latest.errorTypeLabel ?? "发布失败") +
+                  ? (result.errorTypeLabel ?? "发布失败") +
                     "：" +
-                    ((result.latest.message ?? "").trim().split("\n")[0] ||
+                    ((result.message ?? "").trim().split("\n")[0] ||
                       "未上报原因") +
                     "（点击查看记录）"
                   : status === "success"
-                    ? "点击查看发布记录"
+                    ? result.failedCount
+                      ? "曾失败 " +
+                        result.failedCount +
+                        " 次，最近一次已成功，点击查看历史"
+                      : "点击查看发布记录"
                     : "尚无发布记录";
+              const openRecords = () =>
+                status &&
+                gotoPublishRecords(router, {
+                  packageId: row.id,
+                  platformCode: code,
+                  status: status === "failed" ? "failed" : undefined
+                });
               return (
                 <el-tooltip content={tip} placement="top">
                   <el-tag
@@ -301,13 +287,12 @@ export function usePublishPackage() {
                     type={type}
                     effect="plain"
                     class={status ? "cursor-pointer" : ""}
-                    onClick={() =>
-                      status &&
-                      gotoPublishRecords(router, {
-                        packageId: row.id,
-                        platformCode: code
-                      })
-                    }
+                    role={status ? "link" : undefined}
+                    tabindex={status ? 0 : undefined}
+                    onClick={openRecords}
+                    onKeydown={(event: KeyboardEvent) => {
+                      if (event.key === "Enter") openRecords();
+                    }}
                   >
                     {name} {text}
                   </el-tag>
@@ -351,16 +336,20 @@ export function usePublishPackage() {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getPublishPackagePage({ ...form });
+      resultsRequestId++;
+      const data = resultData(await getPublishPackagePage({ ...form }));
       if (searchId !== latestSearchId) return;
-      dataList.value = data?.records ?? [];
+      listError.value = "";
+      dataList.value = data.records;
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? form.size;
       pagination.currentPage = data?.current ?? form.current;
       // 不阻塞列表渲染：发布结果晚到几百毫秒不影响先看到包本身
       void loadPublishResults(dataList.value);
-    } catch {
+    } catch (e) {
       if (searchId !== latestSearchId) return;
+      listError.value = getErrorMessage(e, "内容包加载失败");
+      resultsError.value = "";
       dataList.value = [];
       pagination.total = 0;
       publishResults.value = {};
@@ -397,35 +386,54 @@ export function usePublishPackage() {
   /** 当日图片缓存：id → DailyImage，供详情页展示缩略图与署名信息 */
   const dayImageMap = ref<Record<number, DailyImage>>({});
 
-  async function loadDayImages(date?: string) {
-    if (!date) return;
-    try {
-      const { data } = await getDailyImageByDate<DailyImage>(date, 50);
-      const map: Record<number, DailyImage> = {};
-      (data?.records ?? []).forEach(img => (map[img.id] = img));
-      dayImageMap.value = map;
-    } catch {
+  let detailSeq = 0;
+  const detailError = ref("");
+  const activePackage = ref<number>();
+  async function openDetail(id: number) {
+    const seq = ++detailSeq;
+    activePackage.value = id;
+    const changed = String(detail.value?.id) !== String(id);
+    if (changed) {
+      detail.value = null;
       dayImageMap.value = {};
     }
-  }
-
-  async function openDetail(id: number) {
     view.value = "detail";
     detailLoading.value = true;
+    detailError.value = "";
     try {
-      const { data } = await getPublishPackageDetail(id);
-      detail.value = data ?? null;
-      await loadDayImages(data?.bizDate);
-    } catch {
-      detail.value = null;
+      const data = resultData(await getPublishPackageDetail(id));
+      if (seq !== detailSeq) return;
+      if (!data) throw new Error("内容包不存在");
+      detail.value = data;
+      if (data.bizDate) {
+        try {
+          const images = resultData(
+            await getDailyImageByDate<DailyImage>(data.bizDate, 50)
+          );
+          if (seq === detailSeq)
+            dayImageMap.value = Object.fromEntries(
+              images.records.map(img => [img.id, img])
+            );
+        } catch {
+          if (seq === detailSeq) dayImageMap.value = {};
+        }
+      }
+    } catch (e) {
+      if (seq === detailSeq) {
+        detail.value = null;
+        detailError.value = getErrorMessage(e, "内容包详情加载失败");
+      }
     } finally {
-      detailLoading.value = false;
+      if (seq === detailSeq) detailLoading.value = false;
     }
   }
 
   function backToList() {
+    ++detailSeq;
     view.value = "list";
     detail.value = null;
+    detailLoading.value = false;
+    activePackage.value = undefined;
     onSearch();
   }
 
@@ -819,6 +827,11 @@ export function usePublishPackage() {
     platforms,
     platformMap,
     publishResults,
+    resultsError,
+    listError,
+    detailError,
+    activePackage,
+    retryResults: () => loadPublishResults(dataList.value),
     enabledPlatforms,
     loadPlatforms,
     openDetail,

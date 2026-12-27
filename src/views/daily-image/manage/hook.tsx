@@ -1,5 +1,5 @@
-import { getErrorMessage } from "@/utils/error";
-import { h, ref, reactive, computed, onMounted, onUnmounted, toRaw } from "vue";
+import { getErrorMessage, resultData } from "@/utils/error";
+import { h, ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
 import { message } from "@/utils/message";
 import { DownloadError, useDownload, saveDownload } from "@/hooks/useDownload";
 import { ElMessageBox, ElNotification } from "element-plus";
@@ -49,43 +49,58 @@ export function useDailyImage() {
 
   const sourceOptions = ref<Array<{ value: any; label: string }>>([]);
 
-  /** 前端关键字过滤（后端分页接口暂不支持 keyword，仅筛选当前页） */
+  const loadError = ref("");
   const keyword = ref("");
 
   const pagination = reactive<PaginationProps>({
     total: 0,
-    pageSize: 10,
+    pageSize: form.size,
     currentPage: 1,
     background: true
   });
 
-  /** 当前展示列表（关键字前端过滤后） */
-  const filteredList = computed(() => {
-    const kw = keyword.value.trim().toLowerCase();
-    if (!kw) return dataList.value;
-    return dataList.value.filter(item => {
-      const name = (item.originalName || "").toLowerCase();
-      const remark = (item.remark || "").toLowerCase();
-      return name.includes(kw) || remark.includes(kw);
-    });
-  });
-
   let searchSeq = 0;
+  let debounce: ReturnType<typeof setTimeout>;
+  watch(
+    () => keyword.value.trim(),
+    text => {
+      clearTimeout(debounce);
+      ++searchSeq;
+      form.current = 1;
+      clearSelection();
+      loading.value = true;
+      if (!text) void onSearch();
+      else debounce = setTimeout(onSearch, 300);
+    }
+  );
+
   async function onSearch() {
+    clearTimeout(debounce);
     const seq = ++searchSeq;
     loading.value = true;
     try {
-      const { data } = await getDailyImagePage<DailyImageItem>(toRaw(form));
+      const data = resultData(
+        await getDailyImagePage<DailyImageItem>({
+          ...form,
+          keyword: keyword.value.trim() || undefined
+        })
+      );
       if (seq !== searchSeq) return;
-      dataList.value = data?.records ?? [];
+      loadError.value = "";
+      dataList.value = data.records;
+      if (!data.records.length && Number(data.total) > 0 && form.current > 1) {
+        form.current = Math.max(1, Math.ceil(Number(data.total) / form.size));
+        if (form.current < Number(data.current)) return onSearch();
+      }
       selectedIds.value = selectedIds.value.filter(id =>
         dataList.value.some(item => item.id === id)
       );
-      pagination.total = data?.total ?? 0;
-      pagination.pageSize = data?.size ?? form.size;
-      pagination.currentPage = data?.current ?? form.current;
-    } catch {
+      pagination.total = Number(data.total);
+      pagination.pageSize = Number(data.size ?? form.size);
+      pagination.currentPage = Number(data.current ?? form.current);
+    } catch (e) {
       if (seq !== searchSeq) return;
+      loadError.value = getErrorMessage(e, "图片加载失败");
       dataList.value = [];
       selectedIds.value = [];
       pagination.total = 0;
@@ -130,8 +145,8 @@ export function useDailyImage() {
 
   const isAllSelected = computed(
     () =>
-      filteredList.value.length > 0 &&
-      filteredList.value.every(item => selectedIds.value.includes(item.id))
+      dataList.value.length > 0 &&
+      dataList.value.every(item => selectedIds.value.includes(item.id))
   );
 
   const isIndeterminate = computed(
@@ -144,7 +159,7 @@ export function useDailyImage() {
 
   /** 勾选框点击：支持 Shift 范围选择 */
   function toggleSelect(id: number, event?: MouseEvent | KeyboardEvent) {
-    const list = filteredList.value;
+    const list = dataList.value;
     if (event?.shiftKey && lastToggledId.value !== null) {
       const fromIndex = list.findIndex(i => i.id === lastToggledId.value);
       const toIndex = list.findIndex(i => i.id === id);
@@ -170,13 +185,13 @@ export function useDailyImage() {
 
   function selectAllOnPage() {
     const set = new Set(selectedIds.value);
-    filteredList.value.forEach(item => set.add(item.id));
+    dataList.value.forEach(item => set.add(item.id));
     selectedIds.value = Array.from(set);
   }
 
   function toggleSelectAll() {
     if (isAllSelected.value) {
-      const pageIds = new Set(filteredList.value.map(i => i.id));
+      const pageIds = new Set(dataList.value.map(i => i.id));
       selectedIds.value = selectedIds.value.filter(id => !pageIds.has(id));
     } else {
       selectAllOnPage();
@@ -185,7 +200,7 @@ export function useDailyImage() {
 
   function invertSelection() {
     const selected = new Set(selectedIds.value);
-    selectedIds.value = filteredList.value
+    selectedIds.value = dataList.value
       .filter(item => !selected.has(item.id))
       .map(item => item.id);
   }
@@ -208,22 +223,22 @@ export function useDailyImage() {
   const drawerLoading = ref(false);
   const drawerItem = ref<DailyImageItem | null>(null);
   const drawerDetail = ref<DailyImage | null>(null);
-  /** 抽屉当前图片在 filteredList 中的索引 */
+  /** 抽屉当前图片在 dataList 中的索引 */
   const drawerIndex = computed(() => {
     if (!drawerItem.value) return -1;
-    return filteredList.value.findIndex(i => i.id === drawerItem.value!.id);
+    return dataList.value.findIndex(i => i.id === drawerItem.value!.id);
   });
   const hasPrev = computed(() => drawerIndex.value > 0);
   const hasNext = computed(
     () =>
-      drawerIndex.value > -1 &&
-      drawerIndex.value < filteredList.value.length - 1
+      drawerIndex.value > -1 && drawerIndex.value < dataList.value.length - 1
   );
 
   let detailSeq = 0;
   async function loadDetail(id: number) {
     const seq = ++detailSeq;
     drawerLoading.value = true;
+    drawerDetail.value = null;
     try {
       const result = await getDailyImageDetail(id);
       if (seq !== detailSeq) return;
@@ -243,6 +258,8 @@ export function useDailyImage() {
   }
 
   function closeDrawer() {
+    detailSeq++;
+    drawerLoading.value = false;
     drawerVisible.value = false;
     drawerItem.value = null;
     drawerDetail.value = null;
@@ -250,12 +267,12 @@ export function useDailyImage() {
 
   function goPrev() {
     if (!hasPrev.value) return;
-    openDrawer(filteredList.value[drawerIndex.value - 1]);
+    openDrawer(dataList.value[drawerIndex.value - 1]);
   }
 
   function goNext() {
     if (!hasNext.value) return;
-    openDrawer(filteredList.value[drawerIndex.value + 1]);
+    openDrawer(dataList.value[drawerIndex.value + 1]);
   }
 
   /** 抽屉打开时支持左右方向键切换 */
@@ -276,7 +293,7 @@ export function useDailyImage() {
    * 左右切换时若抽屉打开则同步抽屉详情。
    */
   function openFullPreview(index: number) {
-    const list = filteredList.value;
+    const list = dataList.value;
     if (!list.length || index < 0 || index >= list.length) return;
     openImageViewer({
       urlList: list.map(item => getDailyImagePreviewUrl(item.id)),
@@ -291,7 +308,7 @@ export function useDailyImage() {
   }
 
   function openFullPreviewById(id: number) {
-    const index = filteredList.value.findIndex(item => item.id === id);
+    const index = dataList.value.findIndex(item => item.id === id);
     openFullPreview(index);
   }
 
@@ -300,26 +317,21 @@ export function useDailyImage() {
   const remarkSaving = ref(false);
 
   async function saveRemark() {
-    if (!drawerItem.value) return;
+    if (!drawerItem.value || remarkSaving.value) return;
+    const item = drawerItem.value;
+    const remark = remarkDraft.value;
     remarkSaving.value = true;
     try {
-      const result = await updateDailyImageRemark(
-        drawerItem.value.id,
-        remarkDraft.value
-      );
-      if (result.code === 200) {
-        message("备注更新成功", { type: "success" });
-        drawerItem.value.remark = remarkDraft.value;
-        const listItem = dataList.value.find(
-          i => i.id === drawerItem.value!.id
-        );
-        if (listItem) listItem.remark = remarkDraft.value;
-        if (drawerDetail.value) drawerDetail.value.remark = remarkDraft.value;
-      } else {
-        message(result.msg || "更新失败", { type: "error" });
-      }
-    } catch {
-      message("更新失败", { type: "error" });
+      resultData(await updateDailyImageRemark(item.id, remark));
+      item.remark = remark;
+      const row = dataList.value.find(r => r.id === item.id);
+      if (row) row.remark = remark;
+      if (drawerDetail.value?.id === item.id)
+        drawerDetail.value.remark = remark;
+      message("备注更新成功", { type: "success" });
+      if (keyword.value.trim()) void onSearch();
+    } catch (e) {
+      message(getErrorMessage(e, "更新失败"), { type: "error" });
     } finally {
       remarkSaving.value = false;
     }
@@ -330,14 +342,15 @@ export function useDailyImage() {
 
   async function regenerateVision() {
     if (!drawerItem.value) return;
+    const id = drawerItem.value.id;
     visionRegenerating.value = true;
     try {
-      const result = await regenerateDailyImageVision(drawerItem.value.id);
+      const result = await regenerateDailyImageVision(id);
       if (result.code === 200) {
         message("已重置为待生成，下次视觉任务运行时将自动重跑", {
           type: "success"
         });
-        loadDetail(drawerItem.value.id);
+        if (drawerItem.value?.id === id) void loadDetail(id);
       } else {
         message(result.msg || "操作失败", { type: "error" });
       }
@@ -644,6 +657,9 @@ export function useDailyImage() {
   });
 
   onUnmounted(() => {
+    clearTimeout(debounce);
+    ++searchSeq;
+    ++detailSeq;
     window.removeEventListener("keydown", handleDrawerKeydown);
   });
 
@@ -654,7 +670,7 @@ export function useDailyImage() {
     sourceOptions,
     loading,
     dataList,
-    filteredList,
+    loadError,
     pagination,
     onSearch,
     handleSourceChange,

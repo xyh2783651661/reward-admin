@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { gotoPublishPlatform, gotoPublishRecords } from "../publish-nav";
+import {
+  PUBLISH_ROUTES,
+  gotoPublishPlatform,
+  gotoPublishRecords
+} from "../publish-nav";
 import {
   usePublishPackage,
   PACKAGE_STATUS_LABELS,
@@ -70,6 +74,11 @@ const {
   loadPlatforms,
   openDetail,
   backToList,
+  listError,
+  resultsError,
+  retryResults,
+  detailError,
+  activePackage,
   taskState,
   watchTask,
   generating,
@@ -295,9 +304,34 @@ const activeTab = ref("");
 const detailPlatforms = computed(() => enabledPlatforms());
 
 /** 进入详情：清空上次草稿，并把 Tab 定位到第一个平台 */
+function fromRecords() {
+  const previous = window.history.state?.back;
+  return Boolean(
+    route.query.packageId &&
+    window.history.state?.fromPublishRecords &&
+    typeof previous === "string" &&
+    previous.split("?")[0] === PUBLISH_ROUTES.record
+  );
+}
+
+function returnToList() {
+  if (fromRecords()) {
+    router.back();
+    return;
+  }
+  if (route.query.packageId) {
+    const query = { ...route.query };
+    delete query.packageId;
+    delete query.platformCode;
+    void router.replace({ path: pagePath, query });
+  }
+  backToList();
+}
+
 async function viewDetail(id: number) {
   resetDrafts();
   await openDetail(id);
+  if (String(activePackage.value) !== String(id)) return;
   activeTab.value = detailPlatforms.value[0]?.code ?? "";
 }
 
@@ -309,6 +343,7 @@ async function openFromQuery() {
   const id = Number(route.query.packageId);
   if (!Number.isFinite(id) || id <= 0) return;
   await viewDetail(id);
+  if (activePackage.value !== id || route.path !== pagePath) return;
   const code = route.query.platformCode;
   if (
     typeof code === "string" &&
@@ -328,7 +363,9 @@ onMounted(async () => {
 watch(
   () => route.query,
   () => {
-    if (route.path === pagePath) openFromQuery();
+    if (route.path !== pagePath) return;
+    if (route.query.packageId) void openFromQuery();
+    else if (view.value === "detail") backToList();
   }
 );
 </script>
@@ -345,6 +382,20 @@ watch(
         @reset="resetForm"
       />
 
+      <el-alert
+        v-if="resultsError || listError"
+        type="warning"
+        :title="listError || resultsError"
+        :closable="false"
+        show-icon
+      >
+        <el-button
+          type="primary"
+          link
+          @click="listError ? onSearch() : retryResults()"
+          >重试</el-button
+        >
+      </el-alert>
       <PureTableBar title="发布内容包" :columns="columns" @refresh="onSearch">
         <template #buttons>
           <el-button
@@ -368,7 +419,7 @@ watch(
             ref="tableRef"
             row-key="id"
             align-whole="center"
-            table-layout="auto"
+            table-layout="fixed"
             adaptive
             showOverflowTooltip
             :adaptiveConfig="{ offsetBottom: 108 }"
@@ -423,6 +474,26 @@ watch(
     </template>
 
     <!-- ==================== 详情视图 ==================== -->
+    <el-result
+      v-else-if="detailError"
+      icon="warning"
+      title="内容包详情加载失败"
+      :sub-title="detailError"
+    >
+      <template #extra>
+        <el-button @click="returnToList">{{
+          fromRecords() ? "返回发布记录" : "返回列表"
+        }}</el-button>
+        <el-button
+          v-if="activePackage"
+          type="primary"
+          @click="
+            route.query.packageId ? openFromQuery() : viewDetail(activePackage)
+          "
+          >重试</el-button
+        >
+      </template>
+    </el-result>
     <el-card v-else v-loading="detailLoading" shadow="never">
       <template #header>
         <div class="detail-header">
@@ -430,9 +501,9 @@ watch(
             <el-button
               link
               :icon="useRenderIcon(ArrowLeft)"
-              @click="backToList"
+              @click="returnToList"
             >
-              返回
+              {{ fromRecords() ? "返回发布记录" : "返回列表" }}
             </el-button>
             <span class="date">{{ detail?.bizDate || "-" }}</span>
             <el-tag

@@ -1,11 +1,14 @@
 import { ref, reactive, computed } from "vue";
 import { formatDuration } from "@/utils/format";
-import { getErrorMessage } from "@/utils/error";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { useRouter } from "vue-router";
 import { useListQuerySync } from "@/hooks/useListQuerySync";
+import { recordScope, drillFailures } from "./summary";
 import { gotoPublishPackage, gotoPublishPlatform } from "../publish-nav";
 import {
   getPublishRecordPage,
+  getPublishRecordStats,
+  type PublishRecordStats,
   getPublishRecordDetail
 } from "@/api/publish-record";
 import type { PublishRecord } from "@/api/publish-record";
@@ -115,7 +118,8 @@ export function usePublishRecord() {
 
   function openPackage(row: PublishRecord) {
     if (!row.packageId) return;
-    gotoPublishPackage(router, row.packageId, row.platformCode);
+    detailVisible.value = false;
+    void gotoPublishPackage(router, row.packageId, row.platformCode);
   }
 
   function openPlatform(platformCode?: string) {
@@ -124,7 +128,7 @@ export function usePublishRecord() {
 
   async function loadPlatforms() {
     try {
-      const { data } = await fetchPlatforms(true);
+      const { data } = await fetchPlatforms();
       platforms.value = data ?? [];
     } catch {
       platforms.value = [];
@@ -166,20 +170,49 @@ export function usePublishRecord() {
 
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
   let latestSearchId = 0;
+  const stats = ref<PublishRecordStats>();
+  const statsScope = ref(recordScope(form));
+  const statsBusy = ref(false);
+  const statsError = ref("");
+  let statsSeq = 0;
+  async function refreshStats() {
+    const id = ++statsSeq;
+    stats.value = undefined;
+    statsBusy.value = true;
+    statsError.value = "";
+    try {
+      const value = resultData(
+        await getPublishRecordStats({ ...statsScope.value })
+      );
+      if (id === statsSeq) stats.value = value;
+    } catch (e) {
+      if (id === statsSeq)
+        statsError.value = getErrorMessage(e, "概览加载失败");
+    } finally {
+      if (id === statsSeq) statsBusy.value = false;
+    }
+  }
+  function filterFailures(filter: {
+    platformCode?: string;
+    errorType?: string;
+  }) {
+    Object.assign(form, drillFailures(statsScope.value, filter));
+    void refreshAll();
+  }
 
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
     syncToUrl();
     try {
-      const { data } = await getPublishRecordPage(buildParams());
+      const data = resultData(await getPublishRecordPage(buildParams()));
       if (searchId !== latestSearchId) return;
       loadError.value = "";
       isFiltered.value = hasActiveFilters();
       dataList.value = data?.records ?? [];
-      pagination.total = data?.total ?? 0;
-      pagination.pageSize = data?.size ?? form.size;
-      pagination.currentPage = data?.current ?? form.current;
+      pagination.total = Number(data.total);
+      pagination.pageSize = Number(data.size ?? form.size);
+      pagination.currentPage = Number(data.current ?? form.current);
     } catch (error) {
       if (searchId !== latestSearchId) return;
       loadError.value = getErrorMessage(error, "请检查网络或稍后重试");
@@ -191,10 +224,14 @@ export function usePublishRecord() {
   }
 
   async function refreshAll() {
+    statsScope.value = recordScope(form);
+    void refreshStats();
     await onSearch();
   }
 
   function handleSearch() {
+    if (form.status === "success") form.errorType = "";
+    else if (form.errorType) form.status = "failed";
     form.current = 1;
     refreshAll();
   }
@@ -225,18 +262,24 @@ export function usePublishRecord() {
 
   // 连续点开不同记录时，只展示最后点开的那条详情
   let latestDetailId = 0;
+  const detailError = ref("");
+  const detailId = ref<number>();
 
   async function openDetail(id: number) {
     const requestId = ++latestDetailId;
     detailVisible.value = true;
+    detailError.value = "";
+    detailId.value = id;
     detailLoading.value = true;
     detail.value = null;
     try {
-      const { data } = await getPublishRecordDetail(id);
+      const data = resultData(await getPublishRecordDetail(id));
+      if (!data) throw new Error("记录不存在");
       if (requestId !== latestDetailId) return;
       detail.value = data ?? null;
-    } catch {
+    } catch (e) {
       if (requestId !== latestDetailId) return;
+      detailError.value = getErrorMessage(e, "详情加载失败");
       detail.value = null;
     } finally {
       if (requestId === latestDetailId) detailLoading.value = false;
@@ -458,6 +501,14 @@ export function usePublishRecord() {
     detail,
     detailVisible,
     detailLoading,
+    detailId,
+    detailError,
+    stats,
+    statsBusy,
+    statsScope,
+    statsError,
+    refreshStats,
+    filterFailures,
     packageFilterLabel,
     clearPackageFilter,
     openPackage,

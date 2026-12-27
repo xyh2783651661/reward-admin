@@ -5,6 +5,8 @@ import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 
+import FailureGroups from "./FailureGroups.vue";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import View from "~icons/ep/view";
 import HugeiconsDownload01 from "~icons/hugeicons/download-01";
 
@@ -13,10 +15,12 @@ defineOptions({
 });
 
 const tableRef = ref();
+const groups = ref<InstanceType<typeof FailureGroups>>();
 
 const {
   form,
   loading,
+  loadError,
   columns,
   dataList,
   pagination,
@@ -49,8 +53,12 @@ function handleSearch() {
       @reset="resetForm"
     />
 
+    <FailureGroups ref="groups" :filters="form" @detail="onDetail" />
     <PureTableBar title="访问日志" :columns="columns" @refresh="onSearch">
       <template #buttons>
+        <el-button type="danger" plain @click="groups?.open()"
+          >失败聚合</el-button
+        >
         <el-button
           type="primary"
           :loading="exportLoading"
@@ -80,7 +88,7 @@ function handleSearch() {
           row-key="id"
           align-whole="center"
           showOverflowTooltip
-          table-layout="auto"
+          table-layout="fixed"
           :loading="loading"
           :size="size"
           adaptive
@@ -96,6 +104,9 @@ function handleSearch() {
           @page-current-change="handleCurrentChange"
           @cell-dblclick="handleCellDblclick"
         >
+          <template #empty
+            ><ReTableEmpty :error="loadError" @retry="onSearch"
+          /></template>
           <template #operation="{ row }">
             <el-button
               v-if="row.hasDetail"

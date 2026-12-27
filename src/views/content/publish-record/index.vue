@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue";
-import { useRoute } from "vue-router";
+import { onMounted, onActivated, nextTick, ref, watch } from "vue";
+import FailureSummary from "./FailureSummary.vue";
+import { useRoute, onBeforeRouteLeave } from "vue-router";
 import {
   usePublishRecord,
   RECORD_STATUS_LABELS,
@@ -10,7 +11,7 @@ import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
 import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
-import { useCopyToClipboard } from "@pureadmin/utils";
+
 import { message } from "@/utils/message";
 
 import Refresh from "~icons/ep/refresh";
@@ -32,6 +33,14 @@ const {
   detail,
   detailVisible,
   detailLoading,
+  detailId,
+  detailError,
+  stats,
+  statsBusy,
+  statsScope,
+  statsError,
+  refreshStats,
+  filterFailures,
   packageFilterLabel,
   clearPackageFilter,
   openPackage,
@@ -52,20 +61,51 @@ const {
   formatDuration
 } = usePublishRecord();
 
-const { update } = useCopyToClipboard();
-
-function copyDetail() {
+async function copyDetail() {
   if (!detail.value?.message) return;
-  update(String(detail.value.message));
-  message("失败原因已复制", { type: "success" });
+  try {
+    await navigator.clipboard.writeText(detail.value.message);
+    message("失败原因已复制", { type: "success" });
+  } catch {
+    message("复制失败，请选中原因文本手动复制", { type: "warning" });
+  }
 }
 
+const root = ref<HTMLElement>();
+function tableScroll() {
+  return root.value?.querySelector<HTMLElement>(
+    ".el-table__body-wrapper .el-scrollbar__wrap"
+  );
+}
+onBeforeRouteLeave(() => {
+  // 将滚动位置留在当前历史记录，浏览器返回和页面重新挂载都可还原。
+  // 浏览器前进或后退会先切换历史条目，不能把当前位置写到目标页。
+  if (history.state?.current === route.fullPath)
+    history.replaceState(
+      { ...history.state, recordScroll: tableScroll()?.scrollTop ?? 0 },
+      ""
+    );
+  detailVisible.value = false;
+});
+async function restoreScroll() {
+  await nextTick();
+  const el = tableScroll();
+  if (
+    el &&
+    route.path === pagePath &&
+    Number.isFinite(history.state?.recordScroll)
+  ) {
+    el.scrollTop = history.state.recordScroll;
+  }
+}
+onActivated(restoreScroll);
 onMounted(async () => {
   // 顺序固定：先拿到平台选项，再套用 URL 过滤，否则 select 选中值会因为
   // 选项尚未加载而被清空，用户会看到"筛了但没生效"。
   await loadPlatforms();
   applyRouteQuery();
   await refreshAll();
+  await restoreScroll();
 });
 
 // 页面被缓存复用时不会重新 mounted，从内容包 / 平台页再次跳入靠 query 变化刷新
@@ -82,12 +122,13 @@ watch(
     }
     applyRouteQuery();
     await refreshAll();
+    await restoreScroll();
   }
 );
 </script>
 
 <template>
-  <div class="main">
+  <div ref="root" class="main">
     <!-- ==================== 列表 ==================== -->
     <ReSearchBar
       v-model="form"
@@ -110,6 +151,30 @@ watch(
       <span>的发布记录</span>
     </el-alert>
 
+    <FailureSummary
+      :stats="stats"
+      :scope="statsScope"
+      :error="statsError"
+      :loading="statsBusy"
+      @filter="filterFailures"
+      @retry="refreshStats"
+    />
+    <el-tag
+      v-if="form.errorType"
+      closable
+      class="mb-2"
+      @close="
+        form.errorType = '';
+        handleSearch();
+      "
+      >失败归类 ·
+      {{
+        searchFields
+          .find(f => f.prop === "errorType")
+          ?.options?.find(o => o.value === form.errorType)?.label ||
+        form.errorType
+      }}</el-tag
+    >
     <PureTableBar title="发布记录" :columns="columns" @refresh="refreshAll">
       <template #buttons>
         <el-button :icon="useRenderIcon(Refresh)" @click="refreshAll">
@@ -120,7 +185,7 @@ watch(
         <pure-table
           row-key="id"
           align-whole="center"
-          table-layout="auto"
+          table-layout="fixed"
           adaptive
           showOverflowTooltip
           :adaptiveConfig="{ offsetBottom: 108 }"
@@ -147,8 +212,25 @@ watch(
     </PureTableBar>
 
     <!-- ==================== 详情抽屉 ==================== -->
-    <el-drawer v-model="detailVisible" title="发布记录详情" size="560px">
+    <el-drawer
+      v-model="detailVisible"
+      title="发布记录详情"
+      size="min(560px,100%)"
+    >
       <div v-loading="detailLoading">
+        <el-alert
+          v-if="detailError"
+          type="error"
+          :title="detailError"
+          :closable="false"
+        >
+          <el-button
+            type="primary"
+            link
+            @click="detailId && openDetail(detailId)"
+            >重试</el-button
+          >
+        </el-alert>
         <template v-if="detail">
           <el-descriptions :column="1" border size="small">
             <el-descriptions-item label="业务日期">

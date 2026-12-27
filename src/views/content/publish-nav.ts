@@ -20,15 +20,16 @@ export const PUBLISH_ROUTES = {
  * 这里在已注册路由里找 /publish 下除记录、平台之外的叶子路由。
  */
 export function resolvePackagePath(router: Router): string {
-  const hit = router
-    .getRoutes()
-    .find(
-      r =>
-        r.path.startsWith("/publish/") &&
-        !r.path.startsWith(PUBLISH_ROUTES.record) &&
-        !r.path.startsWith(PUBLISH_ROUTES.platform) &&
-        !r.children.length
-    );
+  const routes = router.getRoutes();
+  const named = routes.find(r => r.name === "PublishPackage");
+  if (named) return named.path;
+  const hit = routes.find(
+    r =>
+      r.path.startsWith("/publish/") &&
+      !r.path.startsWith(PUBLISH_ROUTES.record) &&
+      !r.path.startsWith(PUBLISH_ROUTES.platform) &&
+      !r.children.length
+  );
   return hit?.path ?? PUBLISH_ROUTES.packageFallback;
 }
 
@@ -52,7 +53,14 @@ export function gotoPublishPackage(
 ) {
   const query: Record<string, string> = { packageId: String(packageId) };
   if (platformCode) query.platformCode = platformCode;
-  return router.push({ path: resolvePackagePath(router), query });
+  return router.push({
+    path: resolvePackagePath(router),
+    query,
+    state: {
+      fromPublishRecords:
+        router.currentRoute.value.path === PUBLISH_ROUTES.record
+    }
+  });
 }
 
 /** 跳到平台管理，并用关键字定位到某个平台 */

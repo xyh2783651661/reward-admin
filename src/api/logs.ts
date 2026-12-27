@@ -341,3 +341,21 @@ export const getTaskLogDetail = (id: number | string) => {
 export const getTaskLogStats = () => {
   return http.request<ApiResult<TaskLogStats>>("get", "/api/task-logs/stats");
 };
+
+/** 同一分钟、请求方法和路径下的应用失败记录。 */
+export interface AccessFailureGroup {
+  minute: string;
+  uri: string | null;
+  method: string | null;
+  count: number;
+  peakMs: number;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+export const getAccessFailureGroups = (data: object) =>
+  http.request<ApiResult<{ groups: AccessFailureGroup[]; hasMore: boolean }>>(
+    "post",
+    "/api/access-logs/failure-groups",
+    { data }
+  );

@@ -1,5 +1,5 @@
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
-import { getErrorMessage } from "@/utils/error";
+import { getErrorMessage, resultData } from "@/utils/error";
 import dayjs from "dayjs";
 import Detail from "./detail.vue";
 import { message } from "@/utils/message";
@@ -47,6 +47,7 @@ export function useSystemLog(_tableRef: Ref) {
   });
   const dataList = ref([]);
   const loading = ref(true);
+  const loadError = ref("");
   const { loading: exportLoading, runExport } = useDownload();
   // 详情导出与列表导出是两个独立按钮，各用一份 loading，避免互相把对方按钮点亮
   const { loading: exportDetailLoading, runExport: runExportDetail } =
@@ -221,14 +222,12 @@ export function useSystemLog(_tableRef: Ref) {
   ];
 
   function handleSizeChange(val: number) {
-    console.log(`${val} items per page`);
     form.size = val;
     form.current = 1; // 切换 pageSize 时重置到第一页
     onSearch();
   }
 
   function handleCurrentChange(val: number) {
-    console.log(`current page: ${val}`);
     form.current = val;
     onSearch();
   }
@@ -262,18 +261,26 @@ export function useSystemLog(_tableRef: Ref) {
       : message("拷贝失败", { type: "warning" });
   }
 
-  function onDetail(row) {
-    getSystemLogsDetail(row.id).then(res => {
+  let detailSeq = 0;
+  async function onDetail(row) {
+    const id = ++detailSeq;
+    try {
+      const data = resultData(await getSystemLogsDetail(row.id));
+      if (id !== detailSeq) return;
+      if (!data) throw new Error("日志明细不存在或已清理");
       addDialog({
         title: "系统日志详情",
         fullscreen: true,
         hideFooter: true,
         contentRenderer: () => Detail,
         props: {
-          data: [res.data]
+          data: [data]
         }
       });
-    });
+    } catch (e) {
+      if (id === detailSeq)
+        message(getErrorMessage(e, "加载访问明细失败"), { type: "error" });
+    }
   }
 
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
@@ -283,14 +290,18 @@ export function useSystemLog(_tableRef: Ref) {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getSystemLogsList(toRaw(form));
+      const data = resultData(
+        await getSystemLogsList({ ...form, compact: true })
+      );
       if (searchId !== latestSearchId) return;
-      dataList.value = data?.records ?? [];
+      loadError.value = "";
+      dataList.value = data.records;
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? pagination.pageSize;
       pagination.currentPage = data?.current ?? pagination.currentPage;
-    } catch {
+    } catch (e) {
       if (searchId !== latestSearchId) return;
+      loadError.value = getErrorMessage(e, "日志加载失败");
       dataList.value = [];
       pagination.total = 0;
     } finally {
@@ -326,6 +337,11 @@ export function useSystemLog(_tableRef: Ref) {
   const resetForm = formEl => {
     if (!formEl) return;
     formEl.resetFields();
+    // 收起时高级字段已卸载，必须同步清除其查询值。
+    for (const key of Object.keys(form)) {
+      if (!["current", "size", "requestTime"].includes(key)) form[key] = "";
+    }
+    form.requestTime = [];
     form.current = 1;
     onSearch();
   };
@@ -432,6 +448,7 @@ export function useSystemLog(_tableRef: Ref) {
         prop: "requestTime",
         label: "请求时间",
         type: "datetimerange",
+        valueFormat: "YYYY-MM-DD HH:mm:ss",
         shortcuts: true
       }
     ];
@@ -445,6 +462,7 @@ export function useSystemLog(_tableRef: Ref) {
   return {
     form,
     loading,
+    loadError,
     optionsLoading,
     successOptions,
     columns,

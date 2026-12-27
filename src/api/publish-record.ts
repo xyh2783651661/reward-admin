@@ -96,3 +96,19 @@ export const getPublishRecordStats = (params?: object) => {
     { params }
   );
 };
+
+/** 最新状态与累计失败次数按包和平台计算，不受记录分页影响。 */
+export type PackageResult = Pick<
+  PublishRecord,
+  "platformCode" | "status" | "message" | "errorTypeLabel"
+> & {
+  packageId: number;
+  failedCount: number;
+};
+
+export const getPackageResults = (data: number[]) =>
+  http.request<ApiResult<PackageResult[]>>(
+    "post",
+    "/api/publish-records/package-results",
+    { data }
+  );

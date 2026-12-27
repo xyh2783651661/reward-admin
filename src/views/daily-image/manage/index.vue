@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ReSelect } from "@/components/ReSelect";
-import { computed, ref } from "vue";
+import { computed, ref, reactive, watch } from "vue";
 import { useDailyImage } from "./hook";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { message } from "@/utils/message";
@@ -32,7 +32,7 @@ const {
   sourceOptions,
   loading,
   dataList,
-  filteredList,
+  loadError,
   pagination,
   onSearch,
   handleSourceChange,
@@ -102,6 +102,20 @@ const {
   getDailyImageThumbnailUrl
 } = useDailyImage();
 
+const broken = reactive(new Set<number>());
+const retryAt = reactive(new Map<number, number>());
+watch(dataList, () => {
+  broken.clear();
+  retryAt.clear();
+});
+function thumb(id: number) {
+  const url = getDailyImageThumbnailUrl(id);
+  return retryAt.has(id) ? url + "?retry=" + retryAt.get(id) : url;
+}
+function retry(id: number) {
+  retryAt.set(id, Date.now());
+  broken.delete(id);
+}
 const densityOptions = [
   { label: "大", value: "large" as const },
   { label: "中", value: "medium" as const },
@@ -357,10 +371,12 @@ function uploadStatusLabel(status: string) {
         <el-input
           v-model="keyword"
           class="toolbar__search"
-          placeholder="搜索文件名 / 备注（仅当前页）"
+          placeholder="搜索文件名、备注、主题"
           clearable
           :prefix-icon="Search"
-          aria-label="搜索当前页图片"
+          aria-label="搜索全部图片"
+          maxlength="120"
+          @keyup.enter="onSearch()"
         />
         <ReSelect
           v-model="form.source"
@@ -474,15 +490,27 @@ function uploadStatusLabel(status: string) {
       </div>
 
       <!-- 空态 -->
-      <div v-else-if="filteredList.length === 0" class="empty-state">
+      <el-result
+        v-else-if="loadError"
+        icon="warning"
+        title="图片加载失败"
+        :sub-title="loadError"
+      >
+        <template #extra
+          ><el-button type="primary" @click="onSearch()"
+            >重新加载</el-button
+          ></template
+        >
+      </el-result>
+      <div v-else-if="dataList.length === 0" class="empty-state">
         <el-icon :size="56" class="empty-state__icon"><Picture /></el-icon>
         <p class="empty-state__title">
-          {{ keyword ? "当前页没有匹配的图片" : "暂无图片" }}
+          {{ keyword ? "未找到匹配的图片" : "暂无图片" }}
         </p>
         <p class="empty-state__hint">
           {{
             keyword
-              ? "搜索仅筛选当前页，可尝试翻页或清空关键字"
+              ? "可更换图片来源或缩短关键词后再试"
               : "点击上传按钮，在弹框中选择或拖入图片"
           }}
         </p>
@@ -501,7 +529,7 @@ function uploadStatusLabel(status: string) {
       <!-- 网格 -->
       <div v-else class="image-grid">
         <div
-          v-for="item in filteredList"
+          v-for="item in dataList"
           :key="item.id"
           class="image-card"
           :class="{ 'is-selected': isSelected(item.id) }"
@@ -510,7 +538,7 @@ function uploadStatusLabel(status: string) {
           :aria-label="`查看 ${item.originalName || `图片 ${item.id}`} 详情`"
           @click="openDrawer(item)"
           @keydown.enter.self="openDrawer(item)"
-          @keydown.space.prevent.self="toggleSelect(item.id, $event)"
+          @keydown.space.self.prevent="toggleSelect(item.id, $event)"
         >
           <!-- 勾选框 -->
           <button
@@ -537,10 +565,23 @@ function uploadStatusLabel(status: string) {
 
           <!-- 缩略图 -->
           <div class="image-card__thumb">
+            <button
+              v-if="broken.has(item.id)"
+              type="button"
+              class="thumb-retry"
+              :aria-label="'重试加载 ' + (item.originalName || item.id)"
+              @click.stop="retry(item.id)"
+              @keydown.stop
+            >
+              <el-icon :size="20"><Refresh /></el-icon>缩略图加载失败 · 重试
+            </button>
             <img
-              :src="getDailyImageThumbnailUrl(item.id)"
+              v-else
+              :src="thumb(item.id)"
+              decoding="async"
               :alt="item.originalName || `图片 ${item.id}`"
               loading="lazy"
+              @error="broken.add(item.id)"
             />
             <span class="image-card__source">
               {{ getSourceLabel(item.source) }}
@@ -603,21 +644,31 @@ function uploadStatusLabel(status: string) {
       <div v-if="drawerItem" v-loading="drawerLoading" class="drawer-body">
         <!-- 缩略图（点击才加载原图进入全屏预览） -->
         <button
+          v-if="!broken.has(drawerItem.id)"
           class="drawer-body__preview"
           type="button"
           aria-label="全屏预览原图，可左右切换"
           @click="openFullPreviewById(drawerItem.id)"
         >
           <img
-            :src="getDailyImageThumbnailUrl(drawerItem.id)"
+            :key="drawerItem.id"
+            :src="thumb(drawerItem.id)"
             :alt="drawerItem.originalName || `图片 ${drawerItem.id}`"
             loading="lazy"
+            @error="broken.add(drawerItem.id)"
           />
           <span class="drawer-body__preview-hint">
             <el-icon><ZoomIn /></el-icon>
             点击查看原图，可左右切换
           </span>
         </button>
+
+        <div v-else class="drawer-body__nav">
+          <el-button @click="retry(drawerItem.id)">重试缩略图</el-button>
+          <el-button @click="openFullPreviewById(drawerItem.id)"
+            >查看原图</el-button
+          >
+        </div>
 
         <!-- 上一张 / 下一张 -->
         <div class="drawer-body__nav">
@@ -1530,6 +1581,22 @@ function uploadStatusLabel(status: string) {
     object-fit: cover;
     transition: filter 0.2s ease;
   }
+}
+
+.thumb-retry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  font-size: var(--ra-font-xs);
+  color: var(--el-color-primary);
+  cursor: pointer;
+  background: var(--el-fill-color-light);
+  border: 0;
 }
 
 .image-card__source {
