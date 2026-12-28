@@ -1,50 +1,52 @@
 <script setup lang="ts">
 import { ReSelect, type SelectOption } from "@/components/ReSelect";
+import NoticePreview from "./NoticePreview.vue";
+import { editor, platforms } from "./utils/model";
+import { useMediaQuery } from "@vueuse/core";
 import { computed, ref } from "vue";
 import { formRules } from "./utils/rule";
 import type { FormProps } from "./utils/types";
 
 const props = withDefaults(defineProps<FormProps>(), {
-  formInline: () => ({
-    id: "",
-    title: "",
-    content: "",
-    noticeType: 2,
-    priority: 5,
-    platformMask: [1] as number[],
-    minVersion: "",
-    publishTime: "",
-    offlineTime: "",
-    operator: "",
-    status: 0
-  })
+  formInline: () => editor()
 });
-
+const narrow = useMediaQuery("(max-width: 600px)");
 const ruleFormRef = ref();
 const newFormInline = ref(props.formInline);
 
-const platformMaskArray = computed({
-  get: () => {
-    const value = newFormInline.value.platformMask;
-
-    if (Array.isArray(value)) return value.map(Number);
-    if (typeof value === "number" || typeof value === "string") {
-      const numericValue = Number(value);
-      const result: number[] = [];
-
-      if (numericValue & 1) result.push(1);
-      if (numericValue & 2) result.push(2);
-      if (numericValue & 4) result.push(4);
-
-      return result;
-    }
-
-    return [];
+const templates = [
+  {
+    name: "系统维护",
+    title: "系统维护通知",
+    content: "维护时间：\n影响范围：\n维护期间请提前保存工作。",
+    priority: 7,
+    noticeType: 2
   },
-  set: (value: number[]) => {
-    newFormInline.value.platformMask = value;
+  {
+    name: "功能更新",
+    title: "新版本功能更新",
+    content: "本次更新内容：\n使用方法：\n如有问题，请反馈。",
+    priority: 5,
+    noticeType: 1
+  },
+  {
+    name: "活动提醒",
+    title: "活动报名提醒",
+    content: "活动时间：\n参与方式：\n报名截止时间：",
+    priority: 5,
+    noticeType: 3
   }
-});
+];
+function applyTemplate({
+  title,
+  content,
+  priority,
+  noticeType
+}: (typeof templates)[number]) {
+  const data = newFormInline.value;
+  if (!data.id && !data.title && !data.content)
+    Object.assign(data, { title, content, priority, noticeType });
+}
 
 const priorityTip = computed(() => {
   const priority = Number(newFormInline.value.priority);
@@ -73,6 +75,7 @@ const priorityOptions: SelectOption[] = [
     ref="ruleFormRef"
     :model="newFormInline"
     :rules="formRules"
+    :label-position="narrow ? 'top' : 'right'"
     label-width="96px"
     class="notice-form"
   >
@@ -82,6 +85,20 @@ const priorityOptions: SelectOption[] = [
         <small>决定用户在通知中心看到的标题与摘要</small>
       </div>
 
+      <el-form-item
+        v-if="
+          !newFormInline.id && !newFormInline.title && !newFormInline.content
+        "
+        label="快速填写"
+      >
+        <el-button
+          v-for="item in templates"
+          :key="item.name"
+          size="small"
+          @click="applyTemplate(item)"
+          >{{ item.name }}</el-button
+        >
+      </el-form-item>
       <el-form-item label="公告标题" prop="title">
         <el-input
           v-model="newFormInline.title"
@@ -104,15 +121,16 @@ const priorityOptions: SelectOption[] = [
       </el-form-item>
 
       <el-row :gutter="16">
-        <el-col :span="12">
+        <el-col :xs="24" :sm="24">
           <el-form-item label="公告类型" prop="noticeType">
             <el-radio-group v-model="newFormInline.noticeType">
               <el-radio-button :value="1">功能更新</el-radio-button>
-              <el-radio-button :value="2">系统公告</el-radio-button>
+              <el-radio-button :value="2">系统通知</el-radio-button
+              ><el-radio-button :value="3">活动公告</el-radio-button>
             </el-radio-group>
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="优先级" prop="priority">
             <ReSelect
               v-model="newFormInline.priority"
@@ -133,33 +151,31 @@ const priorityOptions: SelectOption[] = [
 
       <el-form-item label="目标平台" prop="platformMask">
         <el-checkbox-group
-          v-model="platformMaskArray"
+          v-model="newFormInline.platformMask"
           class="platform-checkboxes"
         >
-          <el-checkbox-button :value="1">Web</el-checkbox-button>
-          <el-checkbox-button :value="2">Android</el-checkbox-button>
-          <el-checkbox-button :value="4">iOS</el-checkbox-button>
+          <el-checkbox-button
+            v-for="item in platforms"
+            :key="item.value"
+            :value="item.value"
+            >{{ item.label }}</el-checkbox-button
+          >
         </el-checkbox-group>
       </el-form-item>
 
       <el-row :gutter="16">
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="最低版本" prop="minVersion">
             <el-input
               v-model="newFormInline.minVersion"
+              maxlength="20"
               clearable
               placeholder="留空表示全版本可见，例如 1.0.0"
             />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
-          <el-form-item label="操作人" prop="operator">
-            <el-input
-              v-model="newFormInline.operator"
-              clearable
-              placeholder="留空则由后端记录当前用户"
-            />
-          </el-form-item>
+        <el-col :xs="24" :sm="12">
+          <small>操作人由系统根据登录账号自动记录。</small>
         </el-col>
       </el-row>
     </section>
@@ -171,7 +187,7 @@ const priorityOptions: SelectOption[] = [
       </div>
 
       <el-row :gutter="16">
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="发布时间" prop="publishTime">
             <el-date-picker
               v-model="newFormInline.publishTime"
@@ -183,7 +199,7 @@ const priorityOptions: SelectOption[] = [
             />
           </el-form-item>
         </el-col>
-        <el-col :span="12">
+        <el-col :xs="24" :sm="12">
           <el-form-item label="下线时间" prop="offlineTime">
             <el-date-picker
               v-model="newFormInline.offlineTime"
@@ -197,6 +213,10 @@ const priorityOptions: SelectOption[] = [
         </el-col>
       </el-row>
     </section>
+    <el-collapse
+      ><el-collapse-item title="收件预览"
+        ><NoticePreview :row="newFormInline" /></el-collapse-item
+    ></el-collapse>
   </el-form>
 </template>
 
@@ -214,6 +234,7 @@ const priorityOptions: SelectOption[] = [
 
   .notice-section-title {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     align-items: baseline;
     justify-content: space-between;

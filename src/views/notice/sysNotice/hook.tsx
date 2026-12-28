@@ -1,13 +1,23 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
 import dayjs from "dayjs";
+import NoticePreview from "./NoticePreview.vue";
+import {
+  editor,
+  payload,
+  targets,
+  noticeIssue,
+  stages,
+  stageLabel
+} from "./utils/model";
 import editForm from "./form.vue";
 import { message } from "@/utils/message";
-import { getErrorMessage } from "@/utils/error";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { addDialog } from "@/components/ReDialog";
 import type { FormItemProps } from "./utils/types";
 import { deviceDetection } from "@pureadmin/utils";
 import { ElMessageBox } from "element-plus";
 import {
+  noticeOverview,
   getSysNoticePage,
   deleteSysNotice,
   addSysNotice,
@@ -24,7 +34,8 @@ type TagType = "primary" | "success" | "warning" | "info" | "danger" | "";
 
 const noticeTypeMap: Record<number, { label: string; type: TagType }> = {
   1: { label: "功能更新", type: "success" },
-  2: { label: "系统公告", type: "warning" }
+  2: { label: "系统通知", type: "warning" },
+  3: { label: "活动公告", type: "primary" }
 };
 
 const priorityMap: Record<
@@ -37,39 +48,9 @@ const priorityMap: Record<
   9: { label: "紧急", type: "danger", weight: "最高" }
 };
 
-const statusMap: Record<
-  number,
-  { label: string; type: TagType; hint: string }
-> = {
-  0: { label: "草稿", type: "info", hint: "待发布" },
-  1: { label: "已发布", type: "success", hint: "线上可见" },
-  2: { label: "已撤回", type: "danger", hint: "已停止展示" }
-};
-
-const platformOptionMeta = [
-  { label: "Web", value: 1, type: "primary" },
-  { label: "Android", value: 2, type: "success" },
-  { label: "iOS", value: 4, type: "warning" }
-] as const;
-
-function decomposePlatformMask(mask: FormItemProps["platformMask"]): number[] {
-  const numericMask = normalizePlatformMask(mask);
-  return platformOptionMeta
-    .filter(item => numericMask & item.value)
-    .map(item => item.value);
-}
-
 function toNumber(value: unknown, fallback = 0) {
   const num = Number(value);
   return Number.isFinite(num) ? num : fallback;
-}
-
-function normalizePlatformMask(value: FormItemProps["platformMask"]) {
-  if (Array.isArray(value)) {
-    return value.reduce((acc, item) => acc | Number(item), 0);
-  }
-
-  return toNumber(value);
 }
 
 function formatDateTime(value?: string) {
@@ -77,25 +58,12 @@ function formatDateTime(value?: string) {
 }
 
 function getOnlineState(row: FormItemProps) {
-  const status = toNumber(row.status);
-  const publishTime = row.publishTime ? dayjs(row.publishTime) : null;
-  const offlineTime = row.offlineTime ? dayjs(row.offlineTime) : null;
-  const now = dayjs();
-
-  if (status !== 1) return statusMap[status] ?? statusMap[0];
-  if (publishTime?.isAfter(now)) {
-    return { label: "待生效", type: "warning" as TagType, hint: "定时发布" };
-  }
-  if (offlineTime?.isBefore(now)) {
-    return { label: "已下线", type: "info" as TagType, hint: "已过展示期" };
-  }
-
-  return statusMap[1];
-}
-
-function getPlatformLabels(mask: FormItemProps["platformMask"]) {
-  const numericMask = normalizePlatformMask(mask);
-  return platformOptionMeta.filter(item => numericMask & item.value);
+  const meta = stages.find(item => item.key === row.stage);
+  return {
+    label: stageLabel(row.stage),
+    type: meta?.tone ?? "info",
+    hint: "v" + (row.version ?? 1)
+  };
 }
 
 function getTimeRange(row: FormItemProps) {
@@ -109,13 +77,26 @@ function getTimeRange(row: FormItemProps) {
   return `${publishTime} 至 ${offlineTime}`;
 }
 
-function validateTimeRange(data: FormItemProps) {
-  if (!data.publishTime || !data.offlineTime) return true;
-  return dayjs(data.offlineTime).isAfter(dayjs(data.publishTime));
-}
-
 export function useSysNotice(_tableRef?: Ref) {
   const formRef = ref();
+  const overview = ref<Record<string, number>>({});
+  const loadError = ref("");
+  const overviewFailed = ref(false);
+  let seq = 0;
+  async function refreshOverview(id: number) {
+    try {
+      const data = resultData(await noticeOverview());
+      if (id === seq) {
+        overview.value = data;
+        overviewFailed.value = false;
+      }
+    } catch {
+      if (id === seq) {
+        overview.value = {};
+        overviewFailed.value = true;
+      }
+    }
+  }
 
   const {
     form,
@@ -129,15 +110,27 @@ export function useSysNotice(_tableRef?: Ref) {
     handleCurrentChange,
     handleSelectionChange
   } = useCrudTable({
-    searchApi: getSysNoticePage,
-    deleteApi: deleteSysNotice,
+    searchApi: async params => {
+      const id = ++seq;
+      loadError.value = "";
+      void refreshOverview(id);
+      try {
+        const response = await getSysNoticePage({ ...params });
+        resultData(response);
+        return response;
+      } catch (e) {
+        if (id === seq) loadError.value = getErrorMessage(e, "加载公告失败");
+        throw e;
+      }
+    },
+    deleteApi: (id, row) => deleteSysNotice(id, row?.version),
     deleteMessage: row => `已删除公告「${row.title ?? row.id}」`,
     defaultForm: {
       keyword: "",
       filterNoticeType: "",
       priority: "",
       platformMask: "",
-      status: "",
+      stage: "all",
       current: 1,
       size: 10
     }
@@ -146,15 +139,12 @@ export function useSysNotice(_tableRef?: Ref) {
   const noticeTypeOptions = ref<Array<{ value: any; label: string }>>([]);
   const priorityOptions = ref<Array<{ value: any; label: string }>>([]);
   const platformOptions = ref<Array<{ value: any; label: string }>>([]);
-  const statusOptions = ref<Array<{ value: any; label: string }>>([]);
-
   async function loadSysNoticeOptions() {
     try {
       const { data } = await getSysNoticeOptions();
       noticeTypeOptions.value = data?.noticeTypeOptions ?? [];
       priorityOptions.value = data?.priorityOptions ?? [];
       platformOptions.value = data?.platformOptions ?? [];
-      statusOptions.value = data?.statusOptions ?? [];
     } catch (e) {
       message(getErrorMessage(e, "加载公告选项失败"), { type: "error" });
     }
@@ -192,13 +182,6 @@ export function useSysNotice(_tableRef?: Ref) {
       type: "select",
       width: "sm",
       options: platformOptions.value
-    },
-    {
-      prop: "status",
-      label: "状态",
-      type: "select",
-      width: "sm",
-      options: statusOptions.value
     }
   ]);
 
@@ -252,7 +235,7 @@ export function useSysNotice(_tableRef?: Ref) {
       prop: "platformMask",
       minWidth: 160,
       cellRenderer: ({ row }) => {
-        const platforms = getPlatformLabels(row.platformMask);
+        const platforms = targets(row.platformMask || 15);
         return platforms.length ? (
           <div class="notice-platform-cell">
             {platforms.map(item => (
@@ -298,15 +281,23 @@ export function useSysNotice(_tableRef?: Ref) {
       )
     },
     {
-      label: "操作人",
-      prop: "operator",
-      minWidth: 110,
-      formatter: ({ operator }) => operator || "-"
+      label: "阅读情况",
+      prop: "currentReaders",
+      minWidth: 134,
+      cellRenderer: ({ row }) => (
+        <div
+          class="notice-status-cell"
+          title={"本版最近已读 " + formatDateTime(row.lastReadTime)}
+        >
+          <strong>本版已读 {row.currentReaders ?? 0}</strong>
+          <span>仅旧版已读 {row.earlierReaders ?? 0}</span>
+        </div>
+      )
     },
     {
       label: "操作",
       fixed: "right",
-      width: 250,
+      width: 270,
       slot: "operation"
     }
   ];
@@ -314,27 +305,11 @@ export function useSysNotice(_tableRef?: Ref) {
   function openDialog(title = "新增", row?: FormItemProps) {
     addDialog({
       title: `${title}公告`,
-      props: {
-        formInline: {
-          id: row?.id ?? "",
-          title: row?.title ?? "",
-          content: row?.content ?? "",
-          noticeType: row?.noticeType ?? 2,
-          priority: row?.priority ?? 5,
-          platformMask: row?.platformMask
-            ? decomposePlatformMask(row.platformMask)
-            : [1],
-          minVersion: row?.minVersion ?? "",
-          publishTime: row?.publishTime ?? "",
-          offlineTime: row?.offlineTime ?? "",
-          operator: row?.operator ?? "",
-          status: row?.status ?? 0
-        }
-      },
+      props: { formInline: editor(row, title === "复制") },
       width: RA_DIALOG_WIDTH.md,
       draggable: true,
       sureBtnLoading: true,
-      fullscreen: deviceDetection(),
+      fullscreen: deviceDetection() || window.innerWidth <= 760,
       fullscreenIcon: true,
       closeOnClickModal: false,
       contentRenderer: () => h(editForm, { ref: formRef, formInline: null }),
@@ -348,23 +323,36 @@ export function useSysNotice(_tableRef?: Ref) {
             closeLoading();
             return;
           }
-          if (!validateTimeRange(curData)) {
-            message("下线时间必须晚于发布时间", { type: "warning" });
+          const issue = noticeIssue(curData);
+          if (issue) {
+            message(issue, { type: "warning" });
             closeLoading();
             return;
           }
-
-          const submitData = {
-            ...curData,
-            platformMask: normalizePlatformMask(curData.platformMask)
-          };
-          const api = title === "新增" ? addSysNotice : updateSysNotice;
-          const result = await api(submitData);
-          if (result.code !== 200) {
-            throw new Error(result.msg || `${title}公告失败`);
+          const editing = title === "修改";
+          if (editing && Number(curData.status) === 1) {
+            const ok = await ElMessageBox.confirm(
+              "保存会直接更新已发布的公告。展示期内，读过旧版的收件人也会再次看到未读提醒。",
+              "确认更新已发布公告",
+              {
+                confirmButtonText: "确认更新",
+                cancelButtonText: "继续编辑",
+                type: "warning"
+              }
+            ).then(
+              () => true,
+              () => false
+            );
+            if (!ok) {
+              closeLoading();
+              return;
+            }
           }
-
-          message(result.msg || `${title}公告成功`, { type: "success" });
+          const api = editing ? updateSysNotice : addSysNotice;
+          resultData(await api(payload(curData)));
+          message(editing ? "公告已更新" : "已保存为草稿，尚未发布", {
+            type: "success"
+          });
           done();
           onSearch();
         } catch (error) {
@@ -384,19 +372,17 @@ export function useSysNotice(_tableRef?: Ref) {
     }
 
     try {
-      await ElMessageBox.confirm(
-        `发布后目标用户将在通知中心看到「${row.title}」，是否继续？`,
-        "发布公告",
-        {
-          confirmButtonText: "确认发布",
-          cancelButtonText: "取消",
-          type: "success"
-        }
-      );
-      const result = await publishSysNotice(row.id);
-      message(result.msg || "发布成功", {
-        type: result.code === 200 ? "success" : "error"
+      await ElMessageBox.confirm(h(NoticePreview, { row }), "发布前确认", {
+        confirmButtonText: "确认发布",
+        cancelButtonText: "取消"
       });
+      const data = resultData(await publishSysNotice(row.id, row.version));
+      message(
+        data?.stage === "scheduled"
+          ? "公告已排期，将按设定时间展示"
+          : "公告已发布",
+        { type: "success" }
+      );
       onSearch();
     } catch (error) {
       if (error !== "cancel" && error !== "close") {
@@ -421,10 +407,8 @@ export function useSysNotice(_tableRef?: Ref) {
           type: "warning"
         }
       );
-      const result = await withdrawSysNotice(row.id);
-      message(result.msg || "撤回成功", {
-        type: result.code === 200 ? "success" : "error"
-      });
+      resultData(await withdrawSysNotice(row.id, row.version));
+      message("公告已撤回", { type: "success" });
       onSearch();
     } catch (error) {
       if (error !== "cancel" && error !== "close") {
@@ -434,6 +418,9 @@ export function useSysNotice(_tableRef?: Ref) {
   }
 
   return {
+    overview,
+    overviewFailed,
+    loadError,
     form,
     loading,
     columns,
@@ -441,7 +428,10 @@ export function useSysNotice(_tableRef?: Ref) {
     pagination,
     searchFields,
     onSearch,
-    resetForm,
+    resetForm: (el: any) => {
+      form.stage = "all";
+      resetForm(el);
+    },
     openDialog,
     handleDelete,
     handlePublish,

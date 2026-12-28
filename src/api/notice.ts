@@ -147,27 +147,47 @@ export const updateSysNotice = (data?: object) => {
 };
 
 /** 删除公告 */
-export const deleteSysNotice = (id: string | number) => {
-  return http.request<ApiResult>("delete", `/api/notice/sysNotice/${id}`);
+export const deleteSysNotice = (id: string | number, version?: number) => {
+  return http.request<ApiResult>("delete", "/api/notice/sysNotice/" + id, {
+    params: { version }
+  });
 };
 
-/** 发布公告 */
-export const publishSysNotice = (id: string | number, operator?: string) => {
-  return http.request<ApiResult>(
+export const publishSysNotice = (id: string | number, version?: number) =>
+  http.request<ApiResult<{ stage: string }>>(
     "post",
-    `/api/notice/sysNotice/${id}/publish`,
-    { params: operator ? { operator } : undefined }
+    "/api/notice/sysNotice/" + id + "/publish",
+    { params: { version } }
   );
-};
 
-/** 撤回公告 */
-export const withdrawSysNotice = (id: string | number, operator?: string) => {
-  return http.request<ApiResult>(
-    "post",
-    `/api/notice/sysNotice/${id}/withdraw`,
-    { params: operator ? { operator } : undefined }
+export const withdrawSysNotice = (id: string | number, version?: number) =>
+  http.request<ApiResult>("post", "/api/notice/sysNotice/" + id + "/withdraw", {
+    params: { version }
+  });
+
+export const noticeOverview = () =>
+  http.request<ApiResult<Record<string, number>>>(
+    "get",
+    "/api/notice/sysNotice/overview"
   );
-};
+
+export const noticeHistory = <T>(id: string | number, current: number) =>
+  http.request<ApiPageResult<T>>(
+    "get",
+    "/api/notice/sysNotice/" + id + "/history",
+    { params: { current } }
+  );
+
+export const noticeReadState = () =>
+  http.request<ApiResult<{ unread: number; refreshAfterMs?: number }>>(
+    "get",
+    "/api/admin/notice/read/state"
+  );
+export const visibleNotice = (id: string | number) =>
+  http.request<ApiResult<Record<string, any>>>(
+    "get",
+    "/api/admin/notice/read/" + id + "/detail"
+  );
 
 // ==================== 用户已读状态（admin 后台，走 Sa-Token 登录态） ====================
 

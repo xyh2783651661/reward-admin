@@ -12,9 +12,9 @@ import {
 } from "vue";
 import {
   getNoticePanel,
-  getUnreadCount,
+  noticeReadState,
   getNotifyPage,
-  getSysNoticeDetail,
+  visibleNotice,
   markAllNoticeRead,
   markNoticeRead
 } from "@/api/notice";
@@ -65,6 +65,8 @@ let savedScroll = 0;
 let needsReorder = false;
 let searchTimer: ReturnType<typeof setTimeout>;
 let pushTimer: ReturnType<typeof setTimeout>;
+let boundaryTimer: ReturnType<typeof setTimeout>;
+let stateSeq = 0;
 let pollTimer: ReturnType<typeof setInterval>;
 const activeTab = computed(() =>
   notices.value.find(tab => tab.key === activeKey.value)
@@ -128,8 +130,23 @@ function invalidatePage() {
 
 async function loadBadge() {
   const id = ++badgeId;
+  const seq = ++stateSeq;
   try {
-    const data = resultData(await getUnreadCount());
+    const state = resultData(await noticeReadState());
+    if (seq !== stateSeq) return;
+    clearTimeout(boundaryTimer);
+    // 使用服务端计算的相对时间，客户端时区或时钟偏移不影响到点刷新。
+    if (
+      state.refreshAfterMs != null &&
+      Number.isFinite(Number(state.refreshAfterMs))
+    ) {
+      const delay = Math.max(500, Number(state.refreshAfterMs) + 300);
+      boundaryTimer = setTimeout(
+        () => syncBadge(true),
+        Math.min(delay, 2147483000)
+      );
+    }
+    const data = state.unread;
     if (id !== badgeId) return;
     const count = Number(data);
     if (data == null || !Number.isSafeInteger(count) || count < 0)
@@ -206,7 +223,6 @@ async function loadPage(append: boolean) {
 
 async function loadNotices() {
   const id = ++panelId;
-  clearTimeout(pushTimer);
   invalidatePage();
   badgeId++;
   loading.value = true;
@@ -368,7 +384,7 @@ async function openNoticeDetail(item: NoticeListItem) {
   detailLoading.value = true;
   detailFailed.value = false;
   try {
-    const data = resultData(await getSysNoticeDetail(getNoticeReadId(item)));
+    const data = resultData(await visibleNotice(getNoticeReadId(item)));
     if (id !== detailId || !drawerVisible.value) return;
     if (!data) throw new Error("详情不可用");
     detailData.value = data;
@@ -436,6 +452,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("visibilitychange", onVisibilityChange);
   clearTimeout(pushTimer);
   clearInterval(pollTimer);
+  clearTimeout(boundaryTimer);
+  stateSeq++;
   invalidatePage();
   badgeId++;
   detailId++;
