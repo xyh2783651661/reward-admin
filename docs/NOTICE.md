@@ -6,6 +6,16 @@
 
 ## 公告管理
 
+### 管理员跟进业务告警
+
+公告列表和通知中心详情共用处理进度。仅 admin 可跟进已发布且优先级至少为 7 的自动公告。未跟进的过期公告不进入待办，已有跟进记录的公告过期后仍可处理。撤回或删除后停止跟进。
+
+- `GET /notice/sysNotice/alerts/summary` 返回全局数量。分页可用 `alertState` 与其他查询条件组合筛选，支持 `PENDING`、`PROCESSING`、`RESOLVED`、`IGNORED`、`RECOVERED`。
+- 列表和详情的 `alert` 包含 `state`、`revision`、`operator`、`time`、`note`。版本是字符串，首次为 `"0"`，后续原样回传。版本冲突时业务码为 409，刷新核对后再提交。
+- `POST /notice/sysNotice/alerts/{id}` 接收 `action`、`revision`、`note`。待处理可开始处理（`ALERT_START`）。待处理或处理中可解决（`ALERT_RESOLVE`）或忽略（`ALERT_IGNORE`）。已结束的告警可重新打开（`ALERT_REOPEN`）。备注最多 300 字，除开始处理外均须填写原因。
+- 处理记录追加到公告操作历史，操作人由服务端确认。跟进不改正文、公告版本和已读状态，也不会重新广播。收件人打开通知中心详情仍按原规则标记已读。
+- 开启业务公告时，AI 不可用、配置异常、余额不足告警恢复后，系统按供应商和原告警编号匹配未结束的公告并记录 `ALERT_RECOVER`。不推断缺少关联编号的旧公告。联动失败会记日志，可人工核对后处理。
+
 ### POST /notice/sysNotice/page — 公告分页
 
 **请求体：**

@@ -1,5 +1,13 @@
 import type { Origin } from "./business";
+export interface AlertProgress {
+  state: string;
+  revision: string;
+  operator?: string;
+  time?: string;
+  note?: string;
+}
 interface FormItemProps extends Origin {
+  alert?: AlertProgress | null;
   id?: string | number;
   title: string;
   content: string;

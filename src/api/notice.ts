@@ -250,3 +250,16 @@ export const noticeRecords = <T>(
     "/api/notice/sysNotice/records/" + kind,
     { params }
   );
+
+export const alertSummary = () =>
+  http.request<ApiResult<Record<string, number>>>(
+    "get",
+    "/api/notice/sysNotice/alerts/summary"
+  );
+export const handleNoticeAlert = <T>(
+  id: string | number,
+  data: { revision: string; action: string; note: string }
+) =>
+  http.request<ApiResult<T>>("post", "/api/notice/sysNotice/alerts/" + id, {
+    data
+  });

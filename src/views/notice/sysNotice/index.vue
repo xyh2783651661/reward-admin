@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { alertStates, alertMeta } from "./utils/records";
 import { sourceName } from "./utils/business";
 import { hasPerms } from "@/utils/auth";
 import NoticeRecords from "./NoticeRecords.vue";
-import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
+import {
+  createReusableTemplate,
+  useMediaQuery,
+  useEventBus
+} from "@vueuse/core";
 import type { FormItemProps } from "./utils/types";
 import { stages, stageLabel, targets } from "./utils/model";
 import NoticeDetails from "./NoticeDetails.vue";
@@ -37,6 +42,9 @@ const detail = ref<InstanceType<typeof NoticeDetails>>();
 const {
   overview,
   overviewFailed,
+  counts,
+  admin,
+  summaryError,
   loadError,
   form,
   loading,
@@ -55,6 +63,14 @@ const {
   handleSelectionChange
 } = useSysNotice(tableRef);
 
+useEventBus("notice-alert-changed").on(() => onSearch());
+
+function filterAlerts(key: string) {
+  const clear = form.alertState === key;
+  form.alertState = clear ? "" : key;
+  form.stage = "all";
+  handleSearch();
+}
 function handleSearch() {
   form.current = 1;
   onSearch();
@@ -74,6 +90,7 @@ function handleSearch() {
         type="button"
         :aria-pressed="form.stage === item.key"
         @click="
+          form.alertState = '';
           form.stage = item.key;
           handleSearch();
         "
@@ -90,6 +107,31 @@ function handleSearch() {
       title="阶段统计暂不可用，仍可筛选。请刷新重试。"
       :closable="false"
     />
+    <section v-if="admin" class="alert-bar" aria-label="告警跟进">
+      <strong>告警跟进</strong>
+      <button
+        v-for="item in alertStates"
+        :key="item.key"
+        type="button"
+        :aria-pressed="form.alertState === item.key"
+        @click="filterAlerts(item.key)"
+      >
+        <span>{{ item.label }}</span
+        ><b>{{ counts[item.key] ?? "—" }}</b>
+      </button>
+      <el-button
+        v-if="form.alertState"
+        text
+        size="small"
+        @click="filterAlerts(form.alertState)"
+        >清除状态</el-button
+      >
+      <span v-if="summaryError" role="alert"
+        >统计加载失败
+        <el-button link type="primary" @click="onSearch">重试</el-button></span
+      >
+      <span v-else class="alert-hint">全局统计 · 不含未跟进就已下线的告警</span>
+    </section>
     <ReSearchBar
       v-model="form"
       :visible-count="4"
@@ -203,6 +245,12 @@ function handleSearch() {
               .join(" · ")
           }}
         </p>
+        <p v-if="row.alert" class="progress-line">
+          <el-tag size="small" :type="alertMeta(row.alert.state)?.tone">{{
+            alertMeta(row.alert.state)?.label
+          }}</el-tag>
+          {{ row.alert.operator || "等待跟进" }}
+        </p>
         <p v-if="row.source">
           {{ sourceName(row.source)
           }}<span v-if="Number(row.repeatCount) > 0">
@@ -284,6 +332,7 @@ function handleSearch() {
     <NoticeRecords v-if="canManage" ref="records" />
     <NoticeDetails
       ref="detail"
+      @changed="onSearch"
       @records="id => records?.open(id)"
       @copy="row => openDialog('复制', row)"
     />
@@ -291,6 +340,51 @@ function handleSearch() {
 </template>
 
 <style lang="scss" scoped>
+.alert-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  background: var(--el-bg-color);
+  border-radius: var(--ra-radius-md);
+
+  button:not(.el-button) {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 10px;
+    color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: var(--el-fill-color-light);
+    border: 1px solid transparent;
+    border-radius: 6px;
+
+    &:hover,
+    &[aria-pressed="true"] {
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+      border-color: var(--el-color-primary-light-5);
+    }
+  }
+}
+
+.alert-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+:deep(.progress-line) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
 .notice-cards {
   padding: 14px;
   background: var(--el-bg-color);

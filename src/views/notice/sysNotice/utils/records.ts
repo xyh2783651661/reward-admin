@@ -4,6 +4,11 @@ export const operations: Record<string, string> = {
   CREATE: "新增",
   AUTO_PUBLISH: "自动发布",
   AUTO_REPEAT: "重复合并",
+  ALERT_START: "开始处理",
+  ALERT_RESOLVE: "标记已解决",
+  ALERT_IGNORE: "忽略告警",
+  ALERT_REOPEN: "重新打开",
+  ALERT_RECOVER: "自动恢复",
   UPDATE: "编辑",
   PUBLISH: "发布",
   WITHDRAW: "撤回",
@@ -82,4 +87,23 @@ export function recordLabel(row: Entry) {
   return (
     operations[row.action] || outcomes[row.action] || row.action || "未知操作"
   );
+}
+
+export const alertStates = [
+  { key: "PENDING", label: "待处理", tone: "danger" },
+  { key: "PROCESSING", label: "处理中", tone: "warning" },
+  { key: "RESOLVED", label: "已解决", tone: "success" },
+  { key: "IGNORED", label: "已忽略", tone: "info" },
+  { key: "RECOVERED", label: "自动恢复", tone: "success" }
+] as const;
+export function alertMeta(state: string) {
+  return alertStates.find(item => item.key === state);
+}
+export function handlingActions(state: string) {
+  if (state === "PENDING")
+    return ["ALERT_START", "ALERT_RESOLVE", "ALERT_IGNORE"];
+  if (state === "PROCESSING") return ["ALERT_RESOLVE", "ALERT_IGNORE"];
+  return ["RESOLVED", "RECOVERED", "IGNORED"].includes(state)
+    ? ["ALERT_REOPEN"]
+    : [];
 }

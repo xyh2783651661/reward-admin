@@ -3,6 +3,8 @@ import { ref, computed } from "vue";
 import { noticeHistory } from "@/api/notice";
 import { hasPerms } from "@/utils/auth";
 import { resultData, getErrorMessage } from "@/utils/error";
+import AlertHandling from "./AlertHandling.vue";
+import type { AlertProgress } from "./utils/types";
 import NoticeBusiness from "./NoticeBusiness.vue";
 import NoticePreview from "./NoticePreview.vue";
 import { stageLabel } from "./utils/model";
@@ -10,6 +12,7 @@ import type { FormItemProps } from "./utils/types";
 import { type Entry, recordLabel } from "./utils/records";
 import NoticeSnapshots from "./NoticeSnapshots.vue";
 const emit = defineEmits<{
+  changed: [];
   copy: [row: FormItemProps];
   records: [id: string | number];
 }>();
@@ -52,6 +55,12 @@ function open(notice: FormItemProps) {
   total.value = 0;
   void load(1);
 }
+function changed(id: string | number, alert?: AlertProgress | null) {
+  emit("changed");
+  if (!row.value || row.value.id !== id || !visible.value) return;
+  row.value = { ...row.value, alert };
+  void load(1);
+}
 function copy() {
   if (!row.value) return;
   visible.value = false;
@@ -87,6 +96,13 @@ defineExpose({ open });
       </div>
       <NoticeBusiness :row="row" @navigate="visible = false" />
       <NoticePreview :row="row" />
+      <AlertHandling
+        v-if="row.id && row.alert"
+        :id="row.id"
+        :key="String(row.id)"
+        :progress="row.alert"
+        @changed="changed"
+      />
       <h3>阅读情况</h3>
       <div class="read-stats">
         <div>

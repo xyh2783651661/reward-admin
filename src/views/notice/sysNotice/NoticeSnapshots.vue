@@ -5,7 +5,10 @@ import NoticePreview from "./NoticePreview.vue";
 defineProps<{ item: Entry }>();
 </script>
 <template>
-  <div v-if="item.action === 'AUTO_REPEAT'" class="record-snapshot">
+  <p v-if="item.action?.startsWith('ALERT_')" class="handling-note">
+    {{ item.after?.content || "未填写备注" }}
+  </p>
+  <div v-else-if="item.action === 'AUTO_REPEAT'" class="record-snapshot">
     <p>
       已合并到原公告，未重复推送。<span v-if="item.after?.reference"
         >关联编号 {{ item.after.reference }}</span
@@ -29,6 +32,11 @@ defineProps<{ item: Entry }>();
   </div>
 </template>
 <style scoped>
+.handling-note {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .record-snapshot h4 {
   margin: 10px 0 5px;
   font-weight: 600;

@@ -1,6 +1,8 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
 import dayjs from "dayjs";
 import { sources, sourceName } from "./utils/business";
+import { alertMeta } from "./utils/records";
+import { useUserStoreHook } from "@/store/modules/user";
 import NoticePreview from "./NoticePreview.vue";
 import {
   editor,
@@ -19,6 +21,7 @@ import { deviceDetection } from "@pureadmin/utils";
 import { ElMessageBox } from "element-plus";
 import {
   noticeOverview,
+  alertSummary,
   getSysNoticePage,
   deleteSysNotice,
   addSysNotice,
@@ -83,6 +86,24 @@ export function useSysNotice(_tableRef?: Ref) {
   const overview = ref<Record<string, number>>({});
   const loadError = ref("");
   const overviewFailed = ref(false);
+  const admin = computed(() => useUserStoreHook().roles.includes("admin"));
+  const counts = ref<Record<string, number>>({});
+  const summaryError = ref(false);
+  async function refreshAlerts(id: number) {
+    if (!admin.value) return;
+    try {
+      const value = resultData(await alertSummary());
+      if (id === seq) {
+        counts.value = value;
+        summaryError.value = false;
+      }
+    } catch {
+      if (id === seq) {
+        counts.value = {};
+        summaryError.value = true;
+      }
+    }
+  }
   let seq = 0;
   async function refreshOverview(id: number) {
     try {
@@ -115,6 +136,7 @@ export function useSysNotice(_tableRef?: Ref) {
       const id = ++seq;
       loadError.value = "";
       void refreshOverview(id);
+      void refreshAlerts(id);
       try {
         const response = await getSysNoticePage({ ...params });
         resultData(response);
@@ -133,6 +155,7 @@ export function useSysNotice(_tableRef?: Ref) {
       priority: "",
       platformMask: "",
       stage: "all",
+      alertState: "",
       current: 1,
       size: 10
     }
@@ -220,6 +243,14 @@ export function useSysNotice(_tableRef?: Ref) {
                 {typeMeta.label}
               </el-tag>
             </div>
+            {row.alert && (
+              <div class="progress-line">
+                <el-tag size="small" type={alertMeta(row.alert.state)?.tone}>
+                  {alertMeta(row.alert.state)?.label}
+                </el-tag>
+                <span>{row.alert.operator || "等待跟进"}</span>
+              </div>
+            )}
             <div class="notice-content-preview">
               {row.content || "暂无公告内容"}
             </div>
@@ -437,6 +468,9 @@ export function useSysNotice(_tableRef?: Ref) {
   return {
     overview,
     overviewFailed,
+    counts,
+    admin,
+    summaryError,
     loadError,
     form,
     loading,
@@ -447,6 +481,7 @@ export function useSysNotice(_tableRef?: Ref) {
     onSearch,
     resetForm: (el: any) => {
       form.stage = "all";
+      form.alertState = "";
       resetForm(el);
     },
     openDialog,

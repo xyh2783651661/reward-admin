@@ -229,7 +229,7 @@ defineExpose({ open });
             <template v-if="kind === 'operations'">
               <p>操作 #{{ item.id }} · {{ item.operator || "系统" }}</p>
               <NoticeBusiness
-                v-if="item.after?.source"
+                v-if="item.after?.source && !item.action?.startsWith('ALERT_')"
                 :row="item.after"
                 @navigate="visible = false"
               />

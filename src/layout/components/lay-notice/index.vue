@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useEventBus } from "@vueuse/core";
+import AlertHandling from "@/views/notice/sysNotice/AlertHandling.vue";
+import type { AlertProgress } from "@/views/notice/sysNotice/utils/types";
 import NoticeBusiness from "@/views/notice/sysNotice/NoticeBusiness.vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
@@ -130,6 +133,15 @@ const canNextDetail = computed(
   () =>
     detailIndex.value >= 0 && detailIndex.value < detailQueue.value.length - 1
 );
+
+const alertUpdates = useEventBus("notice-alert-changed");
+function handleAlertChanged(
+  id: string | number,
+  progress?: AlertProgress | null
+) {
+  if (detailData.value?.id === id) detailData.value.alert = progress;
+  alertUpdates.emit();
+}
 
 function getNoticeReadId(item: NoticeListItem) {
   return item.noticeId ?? String(item.id).match(/\d+$/)?.[0] ?? item.id;
@@ -752,6 +764,12 @@ onBeforeUnmount(() => {
               <div class="notice-detail__content">
                 {{ detailData.content || "暂无内容" }}
               </div>
+              <AlertHandling
+                v-if="detailData.alert && detailData.id"
+                :id="detailData.id"
+                :progress="detailData.alert"
+                @changed="handleAlertChanged"
+              />
             </article>
             <div
               v-else-if="detailFailed"

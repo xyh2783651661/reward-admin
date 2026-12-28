@@ -183,3 +183,26 @@ test("业务入口只接受支持的来源及合法编号", () => {
       assert.equal(businessTarget({ source, reference }), null);
   }
 });
+
+const {
+  alertMeta,
+  handlingActions,
+  operations: alertOperations
+} = load("views/notice/sysNotice/utils/records.ts");
+test("告警进度与可用操作一致，自动恢复不能手工触发", () => {
+  assert.deepEqual(handlingActions("PENDING"), [
+    "ALERT_START",
+    "ALERT_RESOLVE",
+    "ALERT_IGNORE"
+  ]);
+  assert.deepEqual(handlingActions("PROCESSING"), [
+    "ALERT_RESOLVE",
+    "ALERT_IGNORE"
+  ]);
+  for (const state of ["IGNORED", "RECOVERED", "RESOLVED"]) {
+    assert.deepEqual(handlingActions(state), ["ALERT_REOPEN"]);
+    assert.ok(alertMeta(state));
+  }
+  assert.equal(alertOperations.ALERT_RECOVER, "自动恢复");
+  assert.deepEqual(handlingActions("invalid"), []);
+});
