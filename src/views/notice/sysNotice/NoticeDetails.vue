@@ -4,24 +4,14 @@ import { noticeHistory } from "@/api/notice";
 import { hasPerms } from "@/utils/auth";
 import { resultData, getErrorMessage } from "@/utils/error";
 import NoticePreview from "./NoticePreview.vue";
-import { stageLabel, fieldsChanged } from "./utils/model";
+import { stageLabel } from "./utils/model";
 import type { FormItemProps } from "./utils/types";
-interface Change {
-  id: number | string;
-  action: string;
-  operator: string;
-  time: string;
-  before?: FormItemProps;
-  after?: FormItemProps;
-}
-const emit = defineEmits<{ copy: [row: FormItemProps] }>();
-const actions: Record<string, string> = {
-  CREATE: "新增",
-  UPDATE: "编辑",
-  PUBLISH: "发布",
-  WITHDRAW: "撤回",
-  DELETE: "删除"
-};
+import { type Entry, recordLabel } from "./utils/records";
+import NoticeSnapshots from "./NoticeSnapshots.vue";
+const emit = defineEmits<{
+  copy: [row: FormItemProps];
+  records: [id: string | number];
+}>();
 const canViewChanges = computed(() =>
   ["add", "edit", "publish", "withdraw", "delete"].some(key =>
     hasPerms("notice:sysNotice:" + key)
@@ -29,7 +19,7 @@ const canViewChanges = computed(() =>
 );
 const visible = ref(false);
 const row = ref<FormItemProps>();
-const history = ref<Change[]>([]);
+const history = ref<Entry[]>([]);
 const busy = ref(false);
 const error = ref("");
 const page = ref(1);
@@ -45,7 +35,7 @@ async function load(current: number) {
   error.value = "";
   history.value = [];
   try {
-    const data = resultData(await noticeHistory<Change>(noticeId, current));
+    const data = resultData(await noticeHistory<Entry>(noticeId, current));
     if (request !== seq) return;
     history.value = data.records;
     total.value = Number(data.total);
@@ -79,7 +69,11 @@ defineExpose({ open });
   >
     <div v-if="row" class="notice-details">
       <div class="version-line">
-        <strong>{{ stageLabel(row.stage) }} · v{{ row.version || 1 }}</strong>
+        <strong
+          >#{{ row.id }} · {{ stageLabel(row.stage) }} · v{{
+            row.version || 1
+          }}</strong
+        >
         <el-button
           v-perms="'notice:sysNotice:add'"
           type="primary"
@@ -104,7 +98,16 @@ defineExpose({ open });
       </p>
       <p>按账号统计，包含“一键全部已读”。管理预览不会改变已读状态。</p>
       <template v-if="canViewChanges">
-        <h3>操作记录</h3>
+        <div class="version-line">
+          <h3>操作记录</h3>
+          <el-button
+            v-if="row.id"
+            link
+            type="primary"
+            @click="emit('records', row.id)"
+            >查看公告 #{{ row.id }} 的记录</el-button
+          >
+        </div>
         <el-skeleton v-if="busy" :rows="3" animated />
         <div v-else-if="error">
           {{ error }}
@@ -123,29 +126,11 @@ defineExpose({ open });
           >
             <template #title
               ><div class="change-line">
-                <b
-                  >{{ actions[item.action] || item.action }} ·
-                  {{ item.operator || "系统" }}</b
-                >
+                <b>{{ recordLabel(item) }} · {{ item.operator || "系统" }}</b>
                 <span>{{ item.time?.replace("T", " ") }}</span>
               </div></template
             >
-            <p v-if="item.before && item.after">
-              变更项
-              {{
-                fieldsChanged(item.before, item.after).join("、") ||
-                "仅更新版本"
-              }}
-            </p>
-            <template v-if="item.before"
-              ><h4>操作前 · v{{ item.before.version }}</h4>
-              <NoticePreview :row="item.before"
-            /></template>
-            <template v-if="item.after"
-              ><h4>操作后 · v{{ item.after.version }}</h4>
-              <NoticePreview :row="item.after"
-            /></template>
-            <p v-if="!item.before && !item.after">此记录没有可用快照</p>
+            <NoticeSnapshots :item="item" />
           </el-collapse-item>
         </el-collapse>
         <el-pagination

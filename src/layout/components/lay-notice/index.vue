@@ -302,7 +302,7 @@ function handleDrawerClosed() {
   resetFilters();
 }
 
-async function handleMarkRead(item: NoticeListItem) {
+async function handleMarkRead(item: NoticeListItem, version?: number) {
   const key = String(item.id);
   if (
     item.type !== "notify" ||
@@ -313,7 +313,7 @@ async function handleMarkRead(item: NoticeListItem) {
     return;
   marking.add(key);
   try {
-    resultData(await markNoticeRead(getNoticeReadId(item)));
+    resultData(await markNoticeRead(getNoticeReadId(item), version));
     badgeId++;
     const tab = notices.value.find(t => t.key === "notify");
     const match = tab?.list.find(n => n.id === item.id);
@@ -341,7 +341,8 @@ async function handleMarkRead(item: NoticeListItem) {
       if (!detailItem.value && activeKey.value === "notify") loadFirstPage();
     }
   } catch {
-    message("标记已读失败，请重试", { type: "error" });
+    syncBadge(true);
+    message("标记已读失败，请刷新后重试", { type: "error" });
   } finally {
     marking.delete(key);
   }
@@ -388,7 +389,7 @@ async function openNoticeDetail(item: NoticeListItem) {
     if (id !== detailId || !drawerVisible.value) return;
     if (!data) throw new Error("详情不可用");
     detailData.value = data;
-    void handleMarkRead(item);
+    void handleMarkRead(item, data.version);
   } catch {
     if (id === detailId) detailFailed.value = true;
   } finally {

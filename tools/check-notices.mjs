@@ -88,3 +88,58 @@ test("历史对比只标识实际变更项，旧快照缺失不报错", () => {
   assert.equal(stageLabel("scheduled"), "待生效");
   assert.equal(stageLabel("expired"), "已下线");
 });
+const { recordFilter, recordQuery, recordLabel } = load(
+  "views/notice/sysNotice/utils/records.ts"
+);
+test("公告记录分类型提交条件，保留大 ID，日期清空后恢复全部", () => {
+  const f = recordFilter(" 9007199254740993 ");
+  Object.assign(f, {
+    operator: " 李 ",
+    userId: "37",
+    action: "UPDATE",
+    dates: ["2026-12-01", "2026-12-31"]
+  });
+  assert.deepEqual(recordQuery("operations", 2, f), {
+    noticeId: "9007199254740993",
+    operator: "李",
+    current: 2,
+    from: "2026-12-01",
+    to: "2026-12-31",
+    action: "UPDATE"
+  });
+  assert.deepEqual(recordQuery("readers", 1, f), {
+    current: 1,
+    noticeId: "9007199254740993",
+    scope: "all",
+    userId: "37"
+  });
+  f.dates = null;
+  f.action = "PUSH_PARTIAL";
+  assert.equal(recordQuery("signals", 1, f).from, undefined);
+  assert.equal(recordQuery("signals", 1, f).operator, undefined);
+});
+test("已读明细必须明确指定公告，拒绝越界账号与非法 ID", () => {
+  assert.throws(() => recordQuery("readers", 1, recordFilter()), /公告 ID/);
+  assert.throws(
+    () => recordQuery("operations", 1, recordFilter("12.3")),
+    /有效/
+  );
+  assert.throws(
+    () =>
+      recordQuery("readers", 1, {
+        ...recordFilter("1"),
+        userId: "9223372036854775808"
+      }),
+    /账号 ID/
+  );
+});
+test("自动发布、旧版直接发布、无人在线和失败记录独立展示", () => {
+  assert.equal(recordLabel({ action: "AUTO_PUBLISH" }), "自动发布");
+  assert.match(
+    recordLabel({ action: "CREATE", after: { status: 1 } }),
+    /历史记录/
+  );
+  assert.equal(recordLabel({ action: "CREATE", after: { status: 0 } }), "新增");
+  assert.equal(recordLabel({ action: "PUSH_EMPTY" }), "无人在线");
+  assert.equal(recordLabel({ action: "PUSH_FAILED" }), "推送失败");
+});

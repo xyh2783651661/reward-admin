@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
+import { hasPerms } from "@/utils/auth";
+import NoticeRecords from "./NoticeRecords.vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
 import type { FormItemProps } from "./utils/types";
 import { stages, stageLabel, targets } from "./utils/model";
@@ -22,6 +24,12 @@ const [DefineActions, NoticeActions] = createReusableTemplate<{
   row: FormItemProps;
   size?: "small" | "default" | "large";
 }>();
+const records = ref<InstanceType<typeof NoticeRecords>>();
+const canManage = computed(() =>
+  ["add", "edit", "publish", "withdraw", "delete"].some(p =>
+    hasPerms("notice:sysNotice:" + p)
+  )
+);
 const tableRef = ref();
 const detail = ref<InstanceType<typeof NoticeDetails>>();
 
@@ -156,6 +164,9 @@ function handleSearch() {
         <strong>公告列表 · {{ pagination.total }}</strong>
         <div>
           <el-button size="small" @click="onSearch">刷新</el-button>
+          <el-button v-if="canManage" size="small" @click="records?.open()"
+            >公告记录</el-button
+          >
           <el-button
             v-perms="'notice:sysNotice:add'"
             size="small"
@@ -215,6 +226,9 @@ function handleSearch() {
       @refresh="onSearch"
     >
       <template #buttons>
+        <el-button v-if="canManage" @click="records?.open()"
+          >公告记录</el-button
+        >
         <el-button
           v-perms="'notice:sysNotice:add'"
           type="primary"
@@ -257,7 +271,12 @@ function handleSearch() {
         </pure-table>
       </template>
     </PureTableBar>
-    <NoticeDetails ref="detail" @copy="row => openDialog('复制', row)" />
+    <NoticeRecords v-if="canManage" ref="records" />
+    <NoticeDetails
+      ref="detail"
+      @records="id => records?.open(id)"
+      @copy="row => openDialog('复制', row)"
+    />
   </div>
 </template>
 
@@ -270,6 +289,7 @@ function handleSearch() {
   header,
   footer {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     align-items: center;
     justify-content: space-between;

@@ -192,10 +192,11 @@ export const visibleNotice = (id: string | number) =>
 // ==================== 用户已读状态（admin 后台，走 Sa-Token 登录态） ====================
 
 /** 标记单个公告已读 */
-export const markNoticeRead = (noticeId: string | number) => {
+export const markNoticeRead = (noticeId: string | number, version?: number) => {
   return http.request<ApiResult>(
     "post",
-    `/api/admin/notice/read/${noticeId}/mark`
+    `/api/admin/notice/read/${noticeId}/mark`,
+    { params: { version } }
   );
 };
 
@@ -237,3 +238,13 @@ export type {
   NoticePageData,
   NotifyPageParams
 };
+
+export const noticeRecords = <T>(
+  kind: "operations" | "signals" | "readers",
+  params: Record<string, unknown>
+) =>
+  http.request<ApiPageResult<T>>(
+    "get",
+    "/api/notice/sysNotice/records/" + kind,
+    { params }
+  );
