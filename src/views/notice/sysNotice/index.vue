@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { sourceName } from "./utils/business";
 import { hasPerms } from "@/utils/auth";
 import NoticeRecords from "./NoticeRecords.vue";
 import { createReusableTemplate, useMediaQuery } from "@vueuse/core";
@@ -103,6 +104,7 @@ function handleSearch() {
         >详情</el-button
       >
       <el-button
+        v-if="!row.source"
         v-perms="'notice:sysNotice:edit'"
         class="reset-margin"
         link
@@ -114,7 +116,9 @@ function handleSearch() {
         编辑
       </el-button>
       <el-button
-        v-if="Number(row.status) === 0 || Number(row.status) === 2"
+        v-if="
+          !row.source && (Number(row.status) === 0 || Number(row.status) === 2)
+        "
         v-perms="'notice:sysNotice:publish'"
         class="reset-margin"
         link
@@ -198,6 +202,12 @@ function handleSearch() {
               .map(p => p.label)
               .join(" · ")
           }}
+        </p>
+        <p v-if="row.source">
+          {{ sourceName(row.source)
+          }}<span v-if="Number(row.repeatCount) > 0">
+            · 累计 {{ Number(row.repeatCount) + 1 }} 次</span
+          >
         </p>
         <p v-if="row.stage === 'scheduled'">
           {{ row.publishTime?.replace("T", " ") }} 生效

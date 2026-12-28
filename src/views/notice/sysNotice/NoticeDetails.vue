@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { noticeHistory } from "@/api/notice";
 import { hasPerms } from "@/utils/auth";
 import { resultData, getErrorMessage } from "@/utils/error";
+import NoticeBusiness from "./NoticeBusiness.vue";
 import NoticePreview from "./NoticePreview.vue";
 import { stageLabel } from "./utils/model";
 import type { FormItemProps } from "./utils/types";
@@ -75,6 +76,7 @@ defineExpose({ open });
           }}</strong
         >
         <el-button
+          v-if="!row.source"
           v-perms="'notice:sysNotice:add'"
           type="primary"
           plain
@@ -83,6 +85,7 @@ defineExpose({ open });
           >复制为草稿</el-button
         >
       </div>
+      <NoticeBusiness :row="row" @navigate="visible = false" />
       <NoticePreview :row="row" />
       <h3>阅读情况</h3>
       <div class="read-stats">
@@ -130,6 +133,11 @@ defineExpose({ open });
                 <span>{{ item.time?.replace("T", " ") }}</span>
               </div></template
             >
+            <NoticeBusiness
+              v-if="item.action === 'AUTO_REPEAT' && item.after"
+              :row="item.after"
+              @navigate="visible = false"
+            />
             <NoticeSnapshots :item="item" />
           </el-collapse-item>
         </el-collapse>

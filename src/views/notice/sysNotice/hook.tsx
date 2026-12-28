@@ -1,5 +1,6 @@
 import { RA_DIALOG_WIDTH } from "@/constants";
 import dayjs from "dayjs";
+import { sources, sourceName } from "./utils/business";
 import NoticePreview from "./NoticePreview.vue";
 import {
   editor,
@@ -128,6 +129,7 @@ export function useSysNotice(_tableRef?: Ref) {
     defaultForm: {
       keyword: "",
       filterNoticeType: "",
+      source: "",
       priority: "",
       platformMask: "",
       stage: "all",
@@ -161,6 +163,13 @@ export function useSysNotice(_tableRef?: Ref) {
       type: "input",
       width: "lg",
       placeholder: "搜索标题或内容"
+    },
+    {
+      prop: "source",
+      label: "来源",
+      type: "select",
+      width: "sm",
+      options: sources
     },
     {
       prop: "filterNoticeType",
@@ -199,6 +208,14 @@ export function useSysNotice(_tableRef?: Ref) {
           <div class="notice-title-cell">
             <div class="notice-title-line">
               <span class="notice-title-text">{row.title || "未命名公告"}</span>
+              {row.source && (
+                <el-tag size="small" effect="plain">
+                  {sourceName(row.source)}
+                  {Number(row.repeatCount) > 0
+                    ? " · " + (Number(row.repeatCount) + 1) + " 次"
+                    : ""}
+                </el-tag>
+              )}
               <el-tag size="small" type={typeMeta.type} effect="light" round>
                 {typeMeta.label}
               </el-tag>

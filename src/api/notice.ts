@@ -38,6 +38,7 @@ interface NotifyPageParams {
   keyword?: string;
   unreadOnly?: boolean;
   priorityOnly?: boolean;
+  priority?: number;
   clientType?: NoticeClientType;
 }
 
@@ -73,6 +74,7 @@ const getNotifyPage = (params?: NotifyPageParams) => {
   };
   if (params?.keyword) query.keyword = params.keyword;
   if (params?.unreadOnly !== undefined) query.unreadOnly = params.unreadOnly;
+  if (params?.priority !== undefined) query.priority = params.priority;
   if (params?.priorityOnly !== undefined)
     query.priorityOnly = params.priorityOnly;
 

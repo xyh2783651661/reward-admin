@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { hasPerms } from "@/utils/auth";
 import { useMailSendTask } from "./utils/hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
@@ -34,6 +36,26 @@ const {
   handleRetry,
   loadStatusOptions
 } = useMailSendTask();
+
+const route = useRoute();
+const router = useRouter();
+watch(
+  () => [route.name, route.query.taskId] as const,
+  ([name, id]) => {
+    if (
+      name !== "MailSendTask" ||
+      typeof id !== "string" ||
+      !/^[1-9]\d{0,18}$/.test(id) ||
+      !hasPerms("config:mailTask:query")
+    )
+      return;
+    const query = { ...route.query };
+    delete query.taskId;
+    void router.replace({ query });
+    openDetail({ id });
+  },
+  { immediate: true }
+);
 
 function handleSearch() {
   form.current = 1;

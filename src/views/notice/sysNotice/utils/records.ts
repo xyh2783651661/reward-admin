@@ -3,6 +3,7 @@ import type { FormItemProps } from "./types";
 export const operations: Record<string, string> = {
   CREATE: "新增",
   AUTO_PUBLISH: "自动发布",
+  AUTO_REPEAT: "重复合并",
   UPDATE: "编辑",
   PUBLISH: "发布",
   WITHDRAW: "撤回",
@@ -43,6 +44,7 @@ export function recordFilter(noticeId = "") {
     noticeId,
     action: "",
     operator: "",
+    source: "",
     dates: [] as string[] | null,
     userId: "",
     scope: "all"
@@ -67,6 +69,7 @@ export function recordQuery(
     current,
     noticeId,
     action: filters.action || undefined,
+    ...(filters.source ? { source: filters.source } : {}),
     operator:
       kind === "operations" ? filters.operator.trim() || undefined : undefined,
     from: filters.dates?.[0],

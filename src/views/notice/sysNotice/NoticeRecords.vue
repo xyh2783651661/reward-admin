@@ -12,6 +12,8 @@ import {
   type Entry,
   type Kind
 } from "./utils/records";
+import { sources } from "./utils/business";
+import NoticeBusiness from "./NoticeBusiness.vue";
 import NoticeSnapshots from "./NoticeSnapshots.vue";
 
 const admin = computed(() => useUserStoreHook().roles.includes("admin"));
@@ -123,6 +125,20 @@ defineExpose({ open });
         />
         <template v-if="kind !== 'readers'">
           <el-select
+            v-if="admin"
+            v-model="form.source"
+            clearable
+            placeholder="全部来源"
+            aria-label="公告来源"
+          >
+            <el-option
+              v-for="s in sources"
+              :key="s.value"
+              :value="s.value"
+              :label="s.label"
+            />
+          </el-select>
+          <el-select
             v-model="form.action"
             clearable
             :placeholder="kind === 'operations' ? '全部操作' : '全部结果'"
@@ -212,6 +228,11 @@ defineExpose({ open });
             </header>
             <template v-if="kind === 'operations'">
               <p>操作 #{{ item.id }} · {{ item.operator || "系统" }}</p>
+              <NoticeBusiness
+                v-if="item.after?.source"
+                :row="item.after"
+                @navigate="visible = false"
+              />
               <details>
                 <summary>
                   {{

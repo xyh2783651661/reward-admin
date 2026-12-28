@@ -1,4 +1,5 @@
-interface FormItemProps {
+import type { Origin } from "./business";
+interface FormItemProps extends Origin {
   id?: string | number;
   title: string;
   content: string;

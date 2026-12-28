@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NoticeBusiness from "@/views/notice/sysNotice/NoticeBusiness.vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { resultData } from "@/utils/error";
@@ -47,6 +48,14 @@ const detailQueue = ref<NoticeListItem[]>([]);
 const keyword = ref("");
 const unreadOnly = ref(false);
 const highPriorityOnly = ref(false);
+const level = ref("");
+const levels = [
+  { value: "high", label: "警告及以上" },
+  { value: "9", label: "紧急" },
+  { value: "7", label: "警告" },
+  { value: "5", label: "普通" },
+  { value: "4", label: "信息" }
+];
 const scrollEl = ref<HTMLElement | null>(null);
 const listError = ref("");
 const moreFailed = ref(false);
@@ -81,7 +90,13 @@ const segmentOptions = computed(() =>
   }))
 );
 const hasFilter = computed(
-  () => !!(keyword.value.trim() || unreadOnly.value || highPriorityOnly.value)
+  () =>
+    !!(
+      keyword.value.trim() ||
+      unreadOnly.value ||
+      highPriorityOnly.value ||
+      level.value
+    )
 );
 const filteredList = computed(() => {
   const tab = activeTab.value;
@@ -195,7 +210,11 @@ async function loadPage(append: boolean) {
         size: 20,
         keyword: keyword.value.trim() || undefined,
         unreadOnly: unreadOnly.value || undefined,
-        priorityOnly: highPriorityOnly.value || undefined
+        priorityOnly: level.value === "high" || undefined,
+        priority:
+          level.value && level.value !== "high"
+            ? Number(level.value)
+            : undefined
       })
     );
     if (id !== pageId) return;
@@ -256,6 +275,7 @@ function resetFilters() {
   keyword.value = "";
   unreadOnly.value = false;
   highPriorityOnly.value = false;
+  level.value = "";
 }
 watch(activeKey, (_key, old) => {
   invalidatePage();
@@ -268,7 +288,7 @@ watch(activeKey, (_key, old) => {
   if (activeKey.value === "notify" && needsReorder && !resetting)
     loadFirstPage();
 });
-watch([keyword, unreadOnly, highPriorityOnly], ([kw], [prev]) => {
+watch([keyword, unreadOnly, highPriorityOnly, level], ([kw], [prev]) => {
   if (activeKey.value === "notify")
     loadFirstPage(kw.trim() && kw !== prev ? 280 : 0);
 });
@@ -578,8 +598,24 @@ onBeforeUnmount(() => {
               size="small"
               label="只看未读"
             />
+            <el-select
+              v-if="activeKey === 'notify'"
+              v-model="level"
+              clearable
+              size="small"
+              style="width: 120px"
+              placeholder="全部级别"
+              aria-label="通知级别"
+            >
+              <el-option
+                v-for="opt in levels"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
             <el-checkbox
-              v-if="activeKey !== 'message'"
+              v-else-if="activeKey !== 'message'"
               v-model="highPriorityOnly"
               size="small"
               label="高优先级"
@@ -694,13 +730,13 @@ onBeforeUnmount(() => {
                 <el-tag
                   v-if="
                     typeof detailData.priority === 'number' &&
-                    detailData.priority >= 8
+                    detailData.priority >= 7
                   "
                   type="danger"
                   size="small"
                   effect="light"
                 >
-                  高优先级
+                  {{ detailData.priority >= 9 ? "紧急" : "警告" }}
                 </el-tag>
                 <span v-if="detailData.publishTime">
                   发布时间：{{ detailData.publishTime }}
@@ -709,6 +745,10 @@ onBeforeUnmount(() => {
                   {{ detailItem.datetime }}
                 </span>
               </div>
+              <NoticeBusiness
+                :row="detailData"
+                @navigate="drawerVisible = false"
+              />
               <div class="notice-detail__content">
                 {{ detailData.content || "暂无内容" }}
               </div>

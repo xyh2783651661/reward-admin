@@ -88,6 +88,14 @@
 
 ---
 
+## 来源和记录
+
+「系统通知」可按来源筛选。自动公告只在 Web 后台向 admin 展示，可撤回和删除，不能改写、复制成草稿或重新发布。人工公告仍按原有权限及平台规则处理。来源参数 source 支持 MANUAL、AUTO、TASK、PACKAGE、GENERATION、MAIL 和 AI。
+
+「公告记录」的操作与推送页也可用 source 查询。重复提醒显示为 AUTO_REPEAT，包含关联编号时可进入业务页，不增加公告版本。累计次数包含首发及已保存的合并记录。无法识别业务来源或缺少关联编号的原始记录不提供编号跳转。
+
+通知中心支持按级别过滤。priorityOnly=true 表示警告及以上（≥7），priority 指定精确级别。自动公告详情包含来源 source、业务编号 reference、累计合并数 repeatCount 和最近合并时间 lastRepeatTime。
+
 ## 用户已读
 
 > 以下接口需携带 `X-User-Id` 请求头

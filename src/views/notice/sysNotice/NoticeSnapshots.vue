@@ -5,7 +5,14 @@ import NoticePreview from "./NoticePreview.vue";
 defineProps<{ item: Entry }>();
 </script>
 <template>
-  <div class="record-snapshot">
+  <div v-if="item.action === 'AUTO_REPEAT'" class="record-snapshot">
+    <p>
+      已合并到原公告，未重复推送。<span v-if="item.after?.reference"
+        >关联编号 {{ item.after.reference }}</span
+      >
+    </p>
+  </div>
+  <div v-else class="record-snapshot">
     <p v-if="item.before && item.after">
       变更项
       {{ fieldsChanged(item.before, item.after).join("、") || "仅更新版本" }}

@@ -143,3 +143,43 @@ test("自动发布、旧版直接发布、无人在线和失败记录独立展�
   assert.equal(recordLabel({ action: "PUSH_EMPTY" }), "无人在线");
   assert.equal(recordLabel({ action: "PUSH_FAILED" }), "推送失败");
 });
+
+const { businessTarget, sourceName } = load(
+  "views/notice/sysNotice/utils/business.ts"
+);
+test("按来源筛选操作与推送，已读查询不附带来源", () => {
+  const f = recordFilter("93");
+  f.source = "TASK";
+  for (const kind of ["operations", "signals"])
+    assert.equal(recordQuery(kind, 1, f).source, "TASK");
+  assert.equal(recordQuery("readers", 1, f).source, undefined);
+  assert.equal(recordLabel({ action: "AUTO_REPEAT" }), "重复合并");
+  assert.equal(sourceName("GENERATION"), "素材生成");
+});
+test("业务入口只接受支持的来源及合法编号", () => {
+  assert.equal(
+    businessTarget({ source: "TASK", reference: "20261228121212-1abc" }).query
+      .executionId,
+    "20261228121212-1abc"
+  );
+  assert.equal(
+    businessTarget({ source: "MAIL", reference: "9007199254740993" }).query
+      .taskId,
+    "9007199254740993"
+  );
+  assert.equal(
+    businessTarget({ source: "PACKAGE", reference: "20" }).query.packageId,
+    "20"
+  );
+  for (const source of ["TASK", "PACKAGE", "GENERATION", "MAIL", "OTHER"]) {
+    for (const reference of [
+      undefined,
+      "javascript:alert(1)",
+      "//example.com",
+      "0",
+      "-1",
+      "1.2"
+    ])
+      assert.equal(businessTarget({ source, reference }), null);
+  }
+});
