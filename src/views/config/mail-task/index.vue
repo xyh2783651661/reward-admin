@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onMounted, onActivated, onDeactivated } from "vue";
+import { useRoute } from "vue-router";
 import { hasPerms } from "@/utils/auth";
 import { useMailSendTask } from "./utils/hook";
 import { PureTableBar } from "@/components/RePureTableBar";
@@ -38,24 +38,25 @@ const {
 } = useMailSendTask();
 
 const route = useRoute();
-const router = useRouter();
-watch(
-  () => [route.name, route.query.taskId] as const,
-  ([name, id]) => {
-    if (
-      name !== "MailSendTask" ||
-      typeof id !== "string" ||
-      !/^[1-9]\d{0,18}$/.test(id) ||
-      !hasPerms("config:mailTask:query")
-    )
-      return;
-    const query = { ...route.query };
-    delete query.taskId;
-    void router.replace({ query });
-    openDetail({ id });
-  },
-  { immediate: true }
-);
+// 页面按 fullPath 缓存，打开详情时保留参数，避免刚挂载就替换路由并销毁表格。
+let opened = false;
+function openLinkedTask() {
+  const id = route.query.taskId;
+  if (
+    opened ||
+    route.name !== "MailSendTask" ||
+    typeof id !== "string" ||
+    !/^[1-9]\d{0,18}$/.test(id) ||
+    !hasPerms("config:mailTask:query")
+  )
+    return;
+  opened = true;
+  openDetail({ id });
+}
+onActivated(openLinkedTask);
+onDeactivated(() => {
+  opened = false;
+});
 
 function handleSearch() {
   form.current = 1;
@@ -64,6 +65,7 @@ function handleSearch() {
 
 onMounted(() => {
   loadStatusOptions();
+  openLinkedTask();
 });
 </script>
 
