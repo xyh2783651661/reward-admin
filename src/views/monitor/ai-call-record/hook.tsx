@@ -95,7 +95,8 @@ function buildRequest(form: Record<string, any>): AiCallRecordPageReq {
     "finishReason",
     "operator",
     "traceId",
-    "actualModel"
+    "actualModel",
+    "billingModel"
   ];
 
   mappings.forEach(key => {
@@ -139,6 +140,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
     operator: "",
     traceId: "",
     actualModel: "",
+    billingModel: "",
     requestTime: [] as string[],
     current: 1,
     size: 10
@@ -159,6 +161,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
         "operator",
         "traceId",
         "actualModel",
+        "billingModel",
         "requestTime",
         "current",
         "size"
@@ -248,10 +251,10 @@ export function useAiCallRecord(_tableRef?: Ref) {
       formatter: ({ templateName }) => templateName || "-"
     },
     {
-      label: "调用模型",
+      label: "供应商",
       prop: "model",
       minWidth: 140,
-      formatter: ({ model }) => model || "-"
+      formatter: ({ provider, model }) => provider || model || "-"
     },
     {
       // 供应商自报的实际服务模型。与请求模型不一致说明供应商做了别名解析或
@@ -539,9 +542,15 @@ export function useAiCallRecord(_tableRef?: Ref) {
     },
     {
       prop: "model",
-      label: "调用模型",
+      label: "供应商",
       type: "input",
-      placeholder: "请输入调用模型"
+      placeholder: "请输入供应商"
+    },
+    {
+      prop: "billingModel",
+      label: "计价模型",
+      type: "input",
+      placeholder: "精确匹配计价模型"
     },
     {
       prop: "templateName",

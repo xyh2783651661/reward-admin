@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { filterCosts, modelQuery, currencyPrefix } from "./cost";
 import { useRouter } from "vue-router";
 import { getStatusType } from "@/views/monitor/ai-call-record/status";
 import {
@@ -88,15 +89,15 @@ const findings = computed(() => {
     list.push({
       level: "warning",
       module: "AI 成本",
-      title: "尚未配置模型单价，成本金额全部为 0",
+      title: "尚未配置模型单价，暂时无法估算成本",
       evidence: `本期消耗 ${formatTokens(d.totalTokens)}，但没有任何启用单价，无法换算金额`
     });
   else if (d.unpricedModels?.length)
     list.push({
       level: "warning",
       module: "AI 成本",
-      title: `${d.unpricedModels.length} 个模型未配置单价`,
-      evidence: `未配置：${d.unpricedModels.join("、")}；这些调用的成本按 0 计，总额会偏低`
+      title: `${unpricedCount.value} 个供应商与模型组合未配置单价`,
+      evidence: `按用量列出前 10 个组合，${d.unpricedModels.join("、")}。缺价用量未计入金额`
     });
 
   return list;
@@ -105,15 +106,18 @@ const findings = computed(() => {
 // ==================== 06 成本 ====================
 
 /** 金额符号：后端只给币种代码，不做汇率换算 */
-const currencySymbol = computed(() =>
-  data.value?.currency === "USD" ? "$" : "¥"
-);
+const currencySymbol = computed(() => currencyPrefix(data.value?.currency));
 
 function money(
   value: number | null | undefined,
   currency = data.value?.currency
 ) {
-  return `${currency === "USD" ? "$" : "¥"}${formatParts(value ?? 0, "money").main}`;
+  if (value == null) return "—";
+  const amount =
+    value > 0 && value < 0.01
+      ? String(value)
+      : formatParts(value, "money").main;
+  return currencyPrefix(currency) + amount;
 }
 
 /** 出现多币种时，「总成本」只含主币种，需要额外说明 */
@@ -121,7 +125,23 @@ const multiCurrency = computed(
   () => Object.keys(data.value?.costByCurrency ?? {}).length > 1
 );
 
-const unpricedCount = computed(() => data.value?.unpricedModels?.length ?? 0);
+const costs = computed(() => data.value?.modelCostStats ?? []);
+const unpricedCount = computed(
+  () =>
+    data.value?.modelCostStats?.filter(r => !r.priced).length ??
+    data.value?.unpricedModels?.length ??
+    0
+);
+const costSearch = ref(""),
+  costMode = ref("all"),
+  costUnit = ref("");
+const filteredCosts = computed(() =>
+  filterCosts(costs.value, costSearch.value, costMode.value, costUnit.value)
+);
+function clearCosts() {
+  costSearch.value = costUnit.value = "";
+  costMode.value = "all";
+}
 
 /** 每日成本趋势：柱=金额，折线=调用量 */
 const dailyCostOption = computed(() => {
@@ -496,8 +516,8 @@ const lead = computed(() => {
     />
 
     <AnalyticsNote title="不可用口径说明">
-      按业务场景的 P95 耗时与失败重试消耗拆分（失败调用 Token /
-      重试额外费用）：当前接口只提供按模型/业务类型的平均耗时、失败次数与回退链，未提供分场景分位耗时和失败重试消耗字段，页面不估算；可先看下方回退链与慢请求明细。
+      成本明细可查看各模型的失败调用及已记录用量。分场景 P95
+      耗时和重试额外费用尚未单独统计。
     </AnalyticsNote>
 
     <template v-if="data && lead">
@@ -910,27 +930,42 @@ const lead = computed(() => {
           <dl class="facts">
             <div>
               <dt>总成本</dt>
-              <dd>{{ money(data.totalCost) }}</dd>
+              <dd>
+                {{
+                  Object.keys(data.costByCurrency ?? {}).length
+                    ? money(data.totalCost)
+                    : "—"
+                }}
+              </dd>
               <p>按当前配置单价估算，不是账单实付</p>
             </div>
             <div>
               <dt>计价币种</dt>
-              <dd>{{ data.currency ?? "CNY" }}</dd>
+              <dd>
+                {{
+                  Object.keys(data.costByCurrency ?? {}).length
+                    ? data.currency
+                    : "—"
+                }}
+              </dd>
               <p>
                 {{
                   multiCurrency
                     ? "存在多币种，本页不做汇率换算，仅汇总主币种"
-                    : "全表统一币种"
+                    : Object.keys(data.costByCurrency ?? {}).length
+                      ? "全表统一币种"
+                      : "暂无已计价调用"
                 }}
               </p>
             </div>
             <div>
-              <dt>未配单价模型</dt>
+              <dt>未定价组合</dt>
               <dd>{{ unpricedCount }}</dd>
               <p>
                 {{
                   unpricedCount
-                    ? data.unpricedModels?.join("、")
+                    ? (unpricedCount > 10 ? "用量前 10 项 · " : "") +
+                      data.unpricedModels?.join("、")
                     : "所有出现过的模型都已配置单价"
                 }}
               </p>
@@ -944,7 +979,7 @@ const lead = computed(() => {
           show-icon
           :closable="false"
           class="cost-alert"
-          title="尚未配置模型单价，成本金额全部为 0"
+          title="尚未配置模型单价，暂时无法估算成本"
         >
           <template #default>
             成本是按「单价 × token」算出来的，没有单价就只能看消耗量。
@@ -1001,7 +1036,45 @@ const lead = computed(() => {
           label="每日成本与调用量趋势"
         />
 
-        <DataTable :data="data.modelCostStats ?? []">
+        <div class="cost-toolbar">
+          <el-input
+            v-model="costSearch"
+            clearable
+            aria-label="查找成本明细"
+            placeholder="查找供应商、计价模型"
+            style="width: 210px"
+          />
+          <el-segmented
+            v-model="costMode"
+            aria-label="成本范围"
+            :options="[
+              { label: '全部', value: 'all' },
+              { label: '有失败', value: 'failed' },
+              { label: '未定价', value: 'unpriced' }
+            ]"
+            @change="costUnit = ''"
+          />
+          <el-select
+            v-if="multiCurrency && costMode !== 'unpriced'"
+            v-model="costUnit"
+            clearable
+            aria-label="成本币种"
+            placeholder="全部币种"
+            style="width: 130px"
+          >
+            <el-option
+              v-for="unit in Object.keys(data.costByCurrency ?? {})"
+              :key="unit"
+              :value="unit"
+              :label="unit"
+            />
+          </el-select>
+          <span
+            >显示 {{ filteredCosts.length }} / {{ costs.length }} 组
+            <el-button link @click="clearCosts">重置筛选</el-button></span
+          >
+        </div>
+        <DataTable :data="filteredCosts">
           <el-table-column label="供应商" width="150">
             <template #default="{ row }">
               <span v-if="row.provider">{{ row.provider }}</span>
@@ -1010,8 +1083,8 @@ const lead = computed(() => {
           </el-table-column>
           <el-table-column
             prop="model"
-            label="模型"
-            min-width="220"
+            label="计价模型"
+            min-width="175"
             show-overflow-tooltip
           />
           <el-table-column
@@ -1023,6 +1096,28 @@ const lead = computed(() => {
             <template #default="{ row }">
               {{ formatNumber(row.calls) }}
             </template>
+          </el-table-column>
+          <el-table-column label="失败次数" width="108" align="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.failedCalls && row.provider"
+                type="primary"
+                link
+                @click="goCallRecords(modelQuery(row, true))"
+                >{{ formatNumber(row.failedCalls) }} 次</el-button
+              >
+              <span v-else>{{ row.failedCalls ?? "—" }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="失败 Token" width="125" align="right">
+            <template #default="{ row }">{{
+              row.failedTokens == null ? "—" : formatTokens(row.failedTokens)
+            }}</template>
+          </el-table-column>
+          <el-table-column label="其中失败成本" width="134" align="right">
+            <template #default="{ row }">{{
+              row.priced ? money(row.failedCost, row.currency) : "—"
+            }}</template>
           </el-table-column>
           <el-table-column
             prop="promptTokens"
@@ -1064,6 +1159,18 @@ const lead = computed(() => {
               <el-tag :type="row.priced ? 'success' : 'warning'" size="small">
                 {{ row.priced ? "已配置" : "未配置" }}
               </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="下钻" width="110" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.provider"
+                type="primary"
+                link
+                @click="goCallRecords(modelQuery(row))"
+                >调用明细</el-button
+              >
+              <span v-else>缺供应商</span>
             </template>
           </el-table-column>
         </DataTable>

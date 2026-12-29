@@ -144,6 +144,7 @@ export type TaskLogTriggerType = "SCHEDULE" | "MANUAL" | "RETRY" | "SYSTEM";
 
 /** 任务日志分页查询条件（POST /api/task-logs/page） */
 export interface TaskLogPageReq {
+  traceId?: string;
   executionId?: string;
   taskName?: string;
   classMethod?: string;

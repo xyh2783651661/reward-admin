@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
+import BriefReview from "./BriefReview.vue";
 import { useContentFetchRecord } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
@@ -57,6 +58,7 @@ onMounted(() => {
 
     <PureTableBar title="内容源抓取流水" :columns="columns" @refresh="onSearch">
       <template #buttons>
+        <BriefReview />
         <el-button
           v-perms="'monitor:contentFetch:export'"
           type="primary"

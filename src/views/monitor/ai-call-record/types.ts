@@ -22,6 +22,7 @@ interface AiCallRecordPageReq {
   traceId?: string;
   /** 按「供应商实际返回的模型」筛选（模糊匹配） */
   actualModel?: string;
+  billingModel?: string;
   requestTime?: [string, string] | string[];
 }
 

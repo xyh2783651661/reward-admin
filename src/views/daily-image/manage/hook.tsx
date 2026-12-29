@@ -1,4 +1,5 @@
 import { usePageSize } from "@/hooks/usePageSize";
+import { visionFilter } from "./vision";
 import { invertPage } from "./selection";
 import { getErrorMessage, resultData } from "@/utils/error";
 import { h, ref, reactive, computed, onMounted, onUnmounted, watch } from "vue";
@@ -17,6 +18,7 @@ import {
   getBatchDownloadLinks,
   updateDailyImageRemark,
   regenerateDailyImageVision,
+  resetFailedVision,
   getDailyImageThumbnailUrl,
   getDailyImagePreviewUrl,
   downloadDailyImage,
@@ -51,6 +53,8 @@ export function useDailyImage() {
   const form = reactive({
     source: "",
     duplicates: false,
+    createdDate: "" as string | null,
+    visionStatus: visionFilter(route.query.visionStatus),
     current: 1,
     size: initialSize
   });
@@ -89,6 +93,7 @@ export function useDailyImage() {
       const data = resultData(
         await getDailyImagePage<DailyImageItem>({
           ...form,
+          createdDate: form.createdDate || undefined,
           keyword: keyword.value.trim() || undefined
         })
       );
@@ -113,6 +118,30 @@ export function useDailyImage() {
     }
   }
 
+  const visionRevision = ref(0);
+  const filtered = computed(
+    () =>
+      !!(
+        keyword.value.trim() ||
+        form.source ||
+        form.duplicates ||
+        form.createdDate ||
+        form.visionStatus != null
+      )
+  );
+  function filterVision(date = "", status?: number) {
+    form.source = "";
+    form.duplicates = false;
+    form.createdDate = date;
+    form.visionStatus = status;
+    const needsSearch = !keyword.value.trim();
+    keyword.value = "";
+    if (needsSearch) handleSourceChange();
+  }
+  function refreshLibrary() {
+    ++visionRevision.value;
+    return onSearch();
+  }
   function handleSourceChange() {
     form.current = 1;
     onSearch();
@@ -347,25 +376,46 @@ export function useDailyImage() {
   // ========== 视觉描述重跑（详情抽屉 D 组） ==========
   const visionRegenerating = ref(false);
 
-  async function regenerateVision() {
-    if (!drawerItem.value) return;
-    const id = drawerItem.value.id;
+  async function regenerateVision(single = true) {
+    const ids =
+      single && drawerItem.value
+        ? [drawerItem.value.id]
+        : single
+          ? []
+          : [...selectedIds.value];
+    if (visionRegenerating.value || !validateBatch(ids)) return;
     visionRegenerating.value = true;
     try {
-      const result = await regenerateDailyImageVision(id);
-      if (result.code === 200) {
-        message("已重置为待生成，下次视觉任务运行时将自动重跑", {
-          type: "success"
-        });
-        if (drawerItem.value?.id === id) void loadDetail(id);
-      } else {
-        message(result.msg || "操作失败", { type: "error" });
+      await ElMessageBox.confirm(
+        (single
+          ? "将重置当前图片。"
+          : `将检查选中的 ${ids.length} 张图片，包含其他页面的选中项。`) +
+          "只清除仍处于失败状态的视觉描述和错误信息，改为待生成。后续任务扫描时可能产生 AI 调用费用。",
+        "确认重置失败的视觉描述？",
+        {
+          confirmButtonText: "确认重置",
+          cancelButtonText: "取消",
+          type: "warning"
+        }
+      );
+      let changed = 1;
+      if (single) resultData(await regenerateDailyImageVision(ids[0]));
+      else {
+        changed = resultData(await resetFailedVision(ids));
+        selectedIds.value = selectedIds.value.filter(id => !ids.includes(id));
       }
-    } catch {
-      message("操作失败", { type: "error" });
+      message(`${changed} 张已转为待生成，跳过 ${ids.length - changed} 张`, {
+        type: changed ? "success" : "info"
+      });
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      message(getErrorMessage(e, "重置失败"), { type: "error" });
     } finally {
       visionRegenerating.value = false;
     }
+    if (drawerItem.value && ids.includes(drawerItem.value.id))
+      void loadDetail(drawerItem.value.id);
+    await refreshLibrary();
   }
 
   // ========== 上传（弹框内拖拽 + 多文件队列） ==========
@@ -494,7 +544,7 @@ export function useDailyImage() {
           : `成功上传 ${successCount} 张图片`,
         { type: failCount > 0 ? "warning" : "success" }
       );
-      onSearch();
+      refreshLibrary();
     } else if (failCount > 0) {
       message(`上传失败 ${failCount} 张`, { type: "error" });
     }
@@ -541,7 +591,7 @@ export function useDailyImage() {
       message("已移入回收站", { type: "success" });
       if (drawerItem.value && ids.includes(drawerItem.value.id)) closeDrawer();
       selectedIds.value = selectedIds.value.filter(id => !ids.includes(id));
-      await onSearch();
+      await refreshLibrary();
     } catch (e) {
       if (e !== "cancel" && e !== "close")
         message(getErrorMessage(e, "移入回收站失败"), { type: "error" });
@@ -690,6 +740,8 @@ export function useDailyImage() {
     () => route.fullPath,
     () => {
       if (drawerVisible.value) closeDrawer();
+      if (route.path === path && route.query.visionStatus !== undefined)
+        filterVision("", visionFilter(route.query.visionStatus));
       void fromSearch();
     }
   );
@@ -756,6 +808,10 @@ export function useDailyImage() {
     saveRemark,
     // 视觉描述重跑
     visionRegenerating,
+    visionRevision,
+    refreshLibrary,
+    filterVision,
+    filtered,
     regenerateVision,
     // 上传
     fileInputRef,

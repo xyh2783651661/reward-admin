@@ -50,3 +50,32 @@ export const getContentFetchRecordOptions = () => {
     "/api/daily-content-fetch-records/options"
   );
 };
+
+export interface BriefSource {
+  title?: string;
+  type?: string;
+  url?: string;
+  source?: string;
+  date?: string;
+  summary?: string;
+  aiGenerated?: boolean;
+  publishTime?: string;
+}
+export interface MorningBrief {
+  date: string;
+  generatedAt?: string;
+  status: "SUCCESS" | "PARTIAL_SUCCESS" | "FALLBACK";
+  traceId?: string;
+  items: {
+    title: string;
+    summary?: string;
+    whyItMatters?: string;
+    events?: { title?: string; summary?: string; sources?: BriefSource[] }[];
+  }[];
+}
+
+export const getMorningBrief = (date?: string) =>
+  http.request<ApiResult<MorningBrief>>(
+    "get",
+    `/api/morning-briefs/${date || "latest"}`
+  );

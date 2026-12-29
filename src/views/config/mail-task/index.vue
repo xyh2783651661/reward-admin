@@ -35,6 +35,7 @@ const {
   openDialog,
   openDetail,
   handleSend,
+  cancelDraft,
   loadStatusOptions
 } = useMailSendTask();
 
@@ -148,6 +149,17 @@ onMounted(() => {
             >
               发送
             </el-button>
+            <el-button
+              v-if="row.status === 0"
+              v-perms="'config:mailTask:cancel'"
+              :disabled="sendLoadingMap[row.id]"
+              class="reset-margin"
+              link
+              :size="size"
+              type="warning"
+              @click="cancelDraft(row)"
+              >取消草稿</el-button
+            >
             <el-popconfirm
               v-if="row.status === 0 || row.status === 5"
               :title="`是否确认删除任务「${row.taskName || row.taskNo}」？`"

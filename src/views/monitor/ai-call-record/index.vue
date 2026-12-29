@@ -71,7 +71,7 @@ onMounted(() => {
           ref="tableRef"
           row-key="id"
           align-whole="left"
-          table-layout="auto"
+          table-layout="fixed"
           adaptive
           showOverflowTooltip
           :adaptiveConfig="{ offsetBottom: 108 }"

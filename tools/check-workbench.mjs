@@ -299,3 +299,75 @@ test("发送核对使用服务端收件快照，取消或过期不报成功", as
   assert.deepEqual(submitted, [[1, "s11"]]);
   assert.equal(success, 0);
 });
+
+test("晨报按来源检索保留原序号，仅允许无凭据的 HTTP 链接", () => {
+  const { sourceUrl, briefRows } = load(
+    "views/monitor/content-fetch-record/review.ts"
+  );
+  for (const value of [
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "//example.org",
+    "https://name:pwd@example.org",
+    ""
+  ])
+    assert.equal(sourceUrl(value), "");
+  assert.equal(sourceUrl("https://example.org"), "https://example.org/");
+  const items = [
+    { title: "第一条" },
+    {
+      title: "第二条",
+      events: [{ sources: [{ source: "GitHub", url: "javascript:alert(1)" }] }]
+    }
+  ];
+  const result = briefRows({ items }, " github ");
+  assert.deepEqual(
+    result.map(r => r.index),
+    [2]
+  );
+  assert.equal(result[0].events[0].sources[0].href, "");
+  assert.equal(briefRows(undefined).length, 0);
+});
+test("视觉覆盖率区分待生成与全部，空图库不显示零覆盖", () => {
+  const { visionCoverage, visionFilter } = load(
+    "views/daily-image/manage/vision.ts"
+  );
+  assert.equal(visionCoverage({ total: 0, done: 0 }), "—");
+  assert.equal(visionCoverage({ total: 3, done: 2 }), "66.7%");
+  assert.equal(visionFilter("0"), 0);
+  assert.equal(visionFilter("2"), 2);
+  for (const key of ["", null, ["2"], "3"])
+    assert.equal(visionFilter(key), undefined);
+});
+test("计价明细按供应商与模型定位失败记录，币种和缺价独立筛选", () => {
+  const { filterCosts, modelQuery, currencyPrefix } = load(
+    "views/analytics/ai/cost.ts"
+  );
+  const rows = [
+    {
+      provider: "Foo",
+      model: "V1",
+      failedCalls: 2,
+      currency: "CNY",
+      priced: true
+    },
+    {
+      provider: "Bar",
+      model: "V1",
+      failedCalls: 0,
+      currency: "USD",
+      priced: true
+    },
+    { model: "V2", failedCalls: 1, priced: false }
+  ];
+  assert.deepEqual(filterCosts(rows, "v1", "failed", ""), [rows[0]]);
+  assert.deepEqual(filterCosts(rows, "bar", "all", "USD"), [rows[1]]);
+  assert.deepEqual(filterCosts(rows, "", "unpriced", ""), [rows[2]]);
+  assert.deepEqual(modelQuery(rows[0], true), {
+    model: "Foo",
+    billingModel: "V1",
+    status: "FAIL"
+  });
+  assert.deepEqual(modelQuery(rows[1]), { model: "Bar", billingModel: "V1" });
+  assert.equal(currencyPrefix("EUR"), "EUR ");
+});

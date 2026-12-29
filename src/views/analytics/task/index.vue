@@ -100,10 +100,22 @@ function refreshAll() {
   image.load();
 }
 
-function onFailTaskClick(row: { taskName?: string; status?: string }) {
+function onFailTaskClick(row: {
+  executionId?: string;
+  taskName?: string;
+  status?: string;
+}) {
+  const { startDate, endDate } = task.meta.value ?? {};
   router.push({
     path: "/log/operation",
-    query: { taskName: row?.taskName ?? "", status: row?.status ?? "FAILED" }
+    query: row?.executionId
+      ? { executionId: row.executionId }
+      : {
+          taskName: row?.taskName ?? "",
+          status: row?.status ?? "FAILED",
+          startDate,
+          endDate
+        }
   });
 }
 
@@ -758,6 +770,18 @@ const packageTrendOption = computed(() => {
                     formatDuration(row.timeCost)
                   }}</template>
                 </el-table-column>
+                <el-table-column label="定位" width="120">
+                  <template #default="{ row }"
+                    ><el-button
+                      type="primary"
+                      link
+                      @click.stop="
+                        onFailTaskClick({ ...row, status: 'PARTIAL_SUCCESS' })
+                      "
+                      >执行日志</el-button
+                    ></template
+                  >
+                </el-table-column>
                 <el-table-column
                   label="失败 / 总步骤"
                   width="130"
@@ -856,6 +880,30 @@ const packageTrendOption = computed(() => {
                 :caption="`完成 ${formatNumber(content.data.value.visionDone)} · 失败 ${formatNumber(content.data.value.visionFailed)} · 待处理 ${formatNumber(content.data.value.visionPending)}`"
               />
             </LeadStrip>
+            <div class="vision-links">
+              <el-button
+                link
+                type="primary"
+                @click="
+                  router.push({
+                    path: '/daily-image/manage',
+                    query: { visionStatus: '2' }
+                  })
+                "
+                >查看全库生成失败图片</el-button
+              >
+              <el-button
+                link
+                type="primary"
+                @click="
+                  router.push({
+                    path: '/daily-image/manage',
+                    query: { visionStatus: '0' }
+                  })
+                "
+                >查看全库待生成图片</el-button
+              >
+            </div>
             <FindingsSection
               :items="contentInsights"
               rules="抓取成功率 < 80%；信源成功率 < 60%（样本 ≥ 10）；视觉描述覆盖率 < 80%"

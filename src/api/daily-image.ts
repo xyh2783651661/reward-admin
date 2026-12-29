@@ -187,3 +187,25 @@ export const batchImageRemark = (ids: number[], remark: string) =>
   http.request<ApiResult<number>>("put", "/api/daily-images/batch/remark", {
     data: { ids, remark }
   });
+
+export interface VisionStats {
+  date: string;
+  total: number;
+  done: number;
+  failed: number;
+  pending: number;
+}
+
+export const getVisionStats = (date?: string) =>
+  http.request<ApiResult<VisionStats>>(
+    "get",
+    "/api/daily-images/vision/stats",
+    { params: { date } }
+  );
+
+export const resetFailedVision = (ids: number[]) =>
+  http.request<ApiResult<number>>(
+    "post",
+    "/api/daily-images/vision/regenerate",
+    { data: ids }
+  );

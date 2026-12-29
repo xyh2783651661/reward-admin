@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VisionSummary from "./VisionSummary.vue";
 import ImageUsage from "./ImageUsage.vue";
 import ImageTrash from "./ImageTrash.vue";
 import { ReSelect } from "@/components/ReSelect";
@@ -76,6 +77,10 @@ const {
   saveRemark,
   // 视觉描述重跑
   visionRegenerating,
+  visionRevision,
+  refreshLibrary,
+  filterVision,
+  filtered,
   regenerateVision,
   // 上传
   fileInputRef,
@@ -397,6 +402,33 @@ function uploadStatusLabel(status: string) {
           :options="sourceOptions"
           @change="handleSourceChange"
         />
+        <el-date-picker
+          v-model="form.createdDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="全部入库日期"
+          aria-label="按入库日期筛选"
+          style="width: 160px"
+          @change="handleSourceChange"
+        />
+        <el-select
+          v-model="form.visionStatus"
+          clearable
+          placeholder="全部视觉状态"
+          aria-label="按视觉状态筛选"
+          style="width: 148px"
+          @change="handleSourceChange"
+        >
+          <el-option
+            v-for="state in [0, 1, 2]"
+            :key="state"
+            :label="visionStatusLabel(state)"
+            :value="state"
+          />
+        </el-select>
+        <el-button v-if="filtered" link type="primary" @click="filterVision()"
+          >清空筛选</el-button
+        >
       </div>
       <div class="toolbar__right">
         <el-checkbox v-model="form.duplicates" @change="handleSourceChange"
@@ -415,7 +447,7 @@ function uploadStatusLabel(status: string) {
         <el-button
           :icon="useRenderIcon(Refresh)"
           aria-label="刷新列表"
-          @click="onSearch"
+          @click="refreshLibrary"
         />
         <el-button
           v-perms="'dailyImage:manage:upload'"
@@ -429,7 +461,13 @@ function uploadStatusLabel(status: string) {
       </div>
     </div>
 
-    <ImageTrash ref="trash" @restored="onSearch" />
+    <VisionSummary
+      :date="form.createdDate || undefined"
+      :status="form.visionStatus"
+      :revision="visionRevision"
+      @filter="filterVision"
+    />
+    <ImageTrash ref="trash" @restored="refreshLibrary" />
     <el-alert
       v-if="form.duplicates"
       title="按文件指纹分组，同组显示相同编号。仅识别已有指纹的原图，尚未比对的旧图在目录同步时补齐。"
@@ -486,6 +524,12 @@ function uploadStatusLabel(status: string) {
           </el-button>
         </div>
         <div class="batch-bar__right">
+          <el-button
+            v-perms="'dailyImage:manage:upload'"
+            :loading="visionRegenerating"
+            @click="regenerateVision(false)"
+            >重置失败描述</el-button
+          >
           <el-button :disabled="batchDeleteLoading" @click="batchRemark"
             >批量备注</el-button
           >
@@ -560,17 +604,17 @@ function uploadStatusLabel(status: string) {
       <div v-else-if="dataList.length === 0" class="empty-state">
         <el-icon :size="56" class="empty-state__icon"><Picture /></el-icon>
         <p class="empty-state__title">
-          {{ keyword ? "未找到匹配的图片" : "暂无图片" }}
+          {{ filtered ? "未找到匹配的图片" : "暂无图片" }}
         </p>
         <p class="empty-state__hint">
           {{
-            keyword
-              ? "可更换图片来源或缩短关键词后再试"
+            filtered
+              ? "可调整入库日期、视觉状态或其他筛选条件"
               : "点击上传按钮，在弹框中选择或拖入图片"
           }}
         </p>
         <el-button
-          v-if="!keyword"
+          v-if="!filtered"
           v-perms="'dailyImage:manage:upload'"
           type="primary"
           :icon="useRenderIcon(Upload)"
@@ -578,7 +622,7 @@ function uploadStatusLabel(status: string) {
         >
           上传图片
         </el-button>
-        <el-button v-else @click="keyword = ''">清空搜索</el-button>
+        <el-button v-else @click="filterVision()">查看全部图片</el-button>
       </div>
 
       <!-- 网格 -->
@@ -655,6 +699,11 @@ function uploadStatusLabel(status: string) {
               <span class="image-card__name">
                 {{ item.originalName || `图片 #${item.id}` }}
               </span>
+              <el-tag
+                size="small"
+                :type="visionStatusType(item.visionStatus) as any"
+                >{{ visionStatusLabel(item.visionStatus) }}</el-tag
+              >
               <span class="image-card__size">
                 {{ formatFileSize(item.fileSize) }}
               </span>
@@ -922,10 +971,11 @@ function uploadStatusLabel(status: string) {
                   </el-tag>
                   <el-button
                     v-if="detail?.visionStatus === 2"
+                    v-perms="'dailyImage:manage:upload'"
                     size="small"
                     type="warning"
                     :loading="visionRegenerating"
-                    @click="regenerateVision"
+                    @click="regenerateVision()"
                   >
                     重跑
                   </el-button>
@@ -1289,8 +1339,21 @@ function uploadStatusLabel(status: string) {
     width: 100%;
   }
 
+  .toolbar__left {
+    > .toolbar__source,
+    > .el-select,
+    > .el-date-editor {
+      flex: 1 1 125px;
+      min-width: 0;
+    }
+  }
+
+  .toolbar__right :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
   .toolbar__search {
-    flex: 1;
+    flex: 1 0 100%;
     width: auto;
   }
 
@@ -1399,7 +1462,7 @@ function uploadStatusLabel(status: string) {
 
 .toolbar__left {
   display: flex;
-  flex: 1;
+  flex: 1 1 740px;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;

@@ -92,7 +92,10 @@ type ProviderHealthCompare = {
 };
 
 /** 按实际模型的成本明细 */
-type ModelCostStats = {
+export type ModelCostStats = {
+  failedCalls?: number;
+  failedTokens?: number;
+  failedCost?: number | null;
   /** 供应商槽位；空串表示记录里没有供应商信息（按全局默认价计价） */
   provider?: string;
   model: string;
@@ -275,6 +278,7 @@ type TaskMonthlyTrend = {
 };
 
 type FailTaskDetail = {
+  executionId?: string;
   taskName: string;
   status: string;
   timeCost: number;
@@ -296,6 +300,7 @@ type AnalyticsTaskOverview = {
 };
 
 type PartialTaskDetail = {
+  executionId?: string;
   taskName: string;
   startTime: string;
   timeCost: number;

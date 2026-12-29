@@ -172,6 +172,15 @@ export function useOperationLog(_tableRef?: Ref) {
   const pagePath = route.path;
   const execution = () =>
     typeof route.query.executionId === "string" ? route.query.executionId : "";
+  function queryRange() {
+    const { startDate, endDate } = route.query;
+    return typeof startDate === "string" &&
+      typeof endDate === "string" &&
+      startDate &&
+      endDate
+      ? [startDate + " 00:00:00", endDate + " 23:59:59"]
+      : [];
+  }
   const { initialSize, saveSize } = usePageSize(10);
   const form = reactive<TaskLogPageReq>({
     executionId: execution(),
@@ -182,7 +191,8 @@ export function useOperationLog(_tableRef?: Ref) {
       ? route.query.status
       : "") as TaskLogPageReq["status"],
     triggerType: "",
-    timeRange: ["", ""],
+    timeRange: queryRange(),
+    traceId: String(route.query.traceId || ""),
     current: 1,
     size: initialSize
   });
@@ -397,6 +407,7 @@ export function useOperationLog(_tableRef?: Ref) {
     formEl.resetFields();
     Object.assign(form, {
       executionId: "",
+      traceId: "",
       taskName: "",
       classMethod: "",
       status: "",
@@ -414,6 +425,12 @@ export function useOperationLog(_tableRef?: Ref) {
       label: "执行 ID",
       type: "input",
       placeholder: "精确匹配执行 ID"
+    },
+    {
+      prop: "traceId",
+      label: "追踪号",
+      type: "input",
+      placeholder: "按追踪号关联执行日志"
     },
     {
       prop: "taskName",
@@ -470,6 +487,8 @@ export function useOperationLog(_tableRef?: Ref) {
       if (
         !execution() &&
         !form.executionId &&
+        !route.query.traceId &&
+        !form.traceId &&
         !route.query.taskName &&
         !route.query.status
       )
@@ -481,7 +500,8 @@ export function useOperationLog(_tableRef?: Ref) {
         current: 1,
         classMethod: "",
         triggerType: "",
-        timeRange: []
+        timeRange: queryRange(),
+        traceId: String(route.query.traceId || "")
       });
       void onSearch();
     }

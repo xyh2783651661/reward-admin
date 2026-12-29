@@ -1,9 +1,9 @@
 import type { DetailTagType } from "@/components/ReDetail";
 import dayjs from "dayjs";
 import { message } from "@/utils/message";
-import { getErrorMessage } from "@/utils/error";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { confirmAndSend } from "./send";
-import { ElTag } from "element-plus";
+import { ElTag, ElMessageBox } from "element-plus";
 import { ref, h, computed } from "vue";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { addDialog, closeDialog } from "@/components/ReDialog";
@@ -14,6 +14,7 @@ import {
   getMailSendTaskList,
   getMailSendTaskDetail,
   deleteMailSendTask,
+  cancelMailSendTask,
   getMailSendTaskOptions
 } from "@/api/system";
 import { useCrudTable } from "../../composables";
@@ -84,7 +85,7 @@ export function useMailSendTask() {
       formatter: ({ createdTime }) =>
         createdTime ? dayjs(createdTime).format("YYYY-MM-DD HH:mm:ss") : "-"
     },
-    { label: "操作", fixed: "right", width: 232, slot: "operation" }
+    { label: "操作", fixed: "right", width: 302, slot: "operation" }
   ];
 
   /** 新建/编辑：全屏弹层，内联按钮提交 */
@@ -159,6 +160,37 @@ export function useMailSendTask() {
   }
 
   /** 发送：先检查再确认 */
+  async function cancelDraft(row: {
+    id: number | string;
+    status: number;
+    taskName?: string;
+    taskNo?: string;
+  }) {
+    if (row.status !== 0 || sendLoadingMap.value[row.id]) return;
+    sendLoadingMap.value[row.id] = true;
+    try {
+      await ElMessageBox.confirm(
+        `将保留「${row.taskName || row.taskNo}」的记录，取消后不能编辑或发送。仅限尚未发送的草稿。`,
+        "取消邮件草稿？",
+        {
+          confirmButtonText: "确认取消草稿",
+          cancelButtonText: "保留草稿",
+          type: "warning"
+        }
+      );
+      resultData(await cancelMailSendTask(row.id));
+      message("草稿已取消", { type: "success" });
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      message(getErrorMessage(e, "取消失败，请核对最新状态"), {
+        type: "error"
+      });
+    } finally {
+      sendLoadingMap.value[row.id] = false;
+    }
+    onSearch();
+  }
+
   async function handleSend(row: any) {
     if (sendLoadingMap.value[row.id]) return;
     sendLoadingMap.value[row.id] = true;
@@ -213,6 +245,7 @@ export function useMailSendTask() {
     openDialog,
     openDetail,
     handleSend,
+    cancelDraft,
     loadStatusOptions
   };
 }
