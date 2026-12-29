@@ -8,6 +8,7 @@ export interface AlertProgress {
 }
 interface FormItemProps extends Origin {
   alert?: AlertProgress | null;
+  openSeconds?: number | null;
   id?: string | number;
   title: string;
   content: string;

@@ -26,7 +26,11 @@ export function businessTarget(
   const id = row.reference ?? "";
   switch (row.source) {
     case "AI":
-      return { name: "AiProviderHealth", label: "查看供应商状态", query: {} };
+      return {
+        name: "AiProviderHealth",
+        label: "查看供应商状态",
+        query: /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? { alertProvider: id } : {}
+      };
     case "TASK":
       return /^\d{14}-[0-9a-f]{4}$/.test(id)
         ? {

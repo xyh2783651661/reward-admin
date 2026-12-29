@@ -116,8 +116,8 @@ const markAllNotificationsRead = (options?: NoticePanelOptions) => {
 // ==================== 公告 CRUD ====================
 
 /** 公告分页 */
-export const getSysNoticePage = (data?: object) => {
-  return http.request<ApiPageResult>("post", "/api/notice/sysNotice/page", {
+export const getSysNoticePage = <T = Record<string, any>>(data?: object) => {
+  return http.request<ApiPageResult<T>>("post", "/api/notice/sysNotice/page", {
     data
   });
 };
@@ -249,6 +249,22 @@ export const noticeRecords = <T>(
     "get",
     "/api/notice/sysNotice/records/" + kind,
     { params }
+  );
+
+export interface AlertDashboard {
+  pending: number;
+  processing: number;
+  overdue: number;
+  openedToday: number;
+  closedToday: number;
+  averageSeconds: number | null;
+  overdueHours: number;
+  generatedAt: string;
+}
+export const alertDashboard = () =>
+  http.request<ApiResult<AlertDashboard>>(
+    "get",
+    "/api/notice/sysNotice/alerts/dashboard"
   );
 
 export const alertSummary = () =>

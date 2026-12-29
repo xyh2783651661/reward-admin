@@ -138,20 +138,12 @@ const getWorkbenchHealthOverview = () => {
   );
 };
 
-const completeWorkbenchTodo = (id: string | number) => {
-  return http.request<ApiResult<Record<string, any>>>(
-    "post",
-    `/api/workbench/todos/${id}/complete`
-  );
-};
-
 export {
   getWorkbenchSummary,
   getWorkbenchTrends,
   getWorkbenchTodos,
   getWorkbenchActivities,
-  getWorkbenchHealthOverview,
-  completeWorkbenchTodo
+  getWorkbenchHealthOverview
 };
 
 export type {

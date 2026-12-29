@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useRecordLink } from "@/hooks/useRecordLink";
+import { getSysNoticeDetail } from "@/api/notice";
+import { resultData, getErrorMessage } from "@/utils/error";
+import { message } from "@/utils/message";
 import { alertStates, alertMeta } from "./utils/records";
 import { sourceName } from "./utils/business";
 import { hasPerms } from "@/utils/auth";
@@ -63,7 +67,18 @@ const {
   handleSelectionChange
 } = useSysNotice(tableRef);
 
-useEventBus("notice-alert-changed").on(() => onSearch());
+const alertUpdates = useEventBus("notice-alert-changed");
+alertUpdates.on(() => onSearch());
+useRecordLink("noticeId", async (id, current) => {
+  try {
+    const data = resultData(await getSysNoticeDetail(id));
+    if (!data) throw new Error("未找到公告");
+    if (current()) detail.value?.open(data as FormItemProps);
+  } catch (e) {
+    if (current())
+      message(getErrorMessage(e, "公告详情加载失败"), { type: "error" });
+  }
+});
 
 function filterAlerts(key: string) {
   const clear = form.alertState === key;
@@ -332,7 +347,7 @@ function handleSearch() {
     <NoticeRecords v-if="canManage" ref="records" />
     <NoticeDetails
       ref="detail"
-      @changed="onSearch"
+      @changed="alertUpdates.emit()"
       @records="id => records?.open(id)"
       @copy="row => openDialog('复制', row)"
     />

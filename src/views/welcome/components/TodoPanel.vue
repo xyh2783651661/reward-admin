@@ -24,12 +24,12 @@ const sorted = computed(() =>
 
 <template>
   <PanelCard
-    title="行动中心"
-    description="按紧急程度排序的待办事项"
+    title="近期业务记录"
+    description="按紧急程度排序，历史失败保留原始结果"
     :loading="loading"
     :error="error"
     :empty="!loading && !todos.length"
-    empty-text="当前没有待办"
+    empty-text="暂无近期业务记录"
     empty-icon="ri:checkbox-circle-line"
     @retry="$emit('retry')"
   >

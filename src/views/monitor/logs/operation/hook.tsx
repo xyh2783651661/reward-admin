@@ -19,6 +19,7 @@ import {
   toRaw,
   computed
 } from "vue";
+import { useRecordLink } from "@/hooks/useRecordLink";
 import { useRoute } from "vue-router";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { addDialog } from "@/components/ReDialog/index";
@@ -289,9 +290,15 @@ export function useOperationLog(_tableRef?: Ref) {
     }
   ];
 
-  async function onDetail(row: TaskLogListItem) {
+  useRecordLink(
+    "taskRecordId",
+    (id, current) => void onDetail({ id }, current)
+  );
+  async function onDetail(row: { id?: string | number }, current = () => true) {
     try {
-      const { data } = await getTaskLogDetail(row.id);
+      if (row.id == null) return;
+      const data = resultData(await getTaskLogDetail(row.id));
+      if (!current()) return;
       const statusMeta = getTaskLogStatusMeta(data.status, data.success);
       addDialog({
         title: `任务执行详情 · ${statusMeta.label}`,
@@ -303,6 +310,7 @@ export function useOperationLog(_tableRef?: Ref) {
         }
       });
     } catch {
+      if (!current()) return;
       message("加载详情失败", { type: "error" });
     }
   }

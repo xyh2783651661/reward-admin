@@ -26,6 +26,7 @@ import ActivityPanel from "./components/ActivityPanel.vue";
 import HealthPanel from "./components/HealthPanel.vue";
 import MetricCards from "./components/MetricCards.vue";
 import QuickEntries from "./components/QuickEntries.vue";
+import FollowUp from "./components/FollowUp.vue";
 import TodoPanel from "./components/TodoPanel.vue";
 import TrendPanel from "./components/TrendPanel.vue";
 import WelcomeHero from "./components/WelcomeHero.vue";
@@ -55,6 +56,7 @@ const activeRange = ref<WorkbenchTrendRange>("7d");
 const summary = ref<WorkbenchSummaryData>(emptySummary);
 const trendData = ref<WorkbenchTrendData>(emptyTrend);
 const health = ref<WorkbenchHealthData>(emptyHealth);
+const followUp = ref<InstanceType<typeof FollowUp>>();
 const todoList = ref<WorkbenchTodoItem[]>([]);
 const activityList = ref<WorkbenchActivityItem[]>([]);
 const refreshing = ref(false);
@@ -173,6 +175,7 @@ async function loadWorkbench(
 ) {
   if (refreshing.value) return;
   refreshing.value = true;
+  if (showFeedback && keys.includes("todos")) followUp.value?.refresh();
   try {
     await Promise.all(keys.map(key => sections[key]()));
     if (
@@ -185,6 +188,9 @@ async function loadWorkbench(
   } finally {
     refreshing.value = false;
   }
+}
+function reloadActivity() {
+  void sections.activities();
 }
 function handleRangeChange(range: WorkbenchTrendRange) {
   activeRange.value = range;
@@ -231,6 +237,11 @@ onMounted(() => void loadWorkbench());
       @retry="sections.summary"
     />
 
+    <FollowUp
+      v-if="userStore.roles.includes('admin')"
+      ref="followUp"
+      @changed="reloadActivity"
+    />
     <div class="workbench__grid">
       <div class="workbench__main">
         <QuickEntries

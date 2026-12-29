@@ -156,3 +156,46 @@ test("鉴权超时进入断开状态，且只安排一次重连", () => {
   assert.equal(socket.currentStatus, "open");
   socket.disconnect();
 });
+
+test("待办筛选保留状态、级别和时间，重置还原未结束告警", () => {
+  const { queueFilter, queueQuery } = load("views/welcome/followUp.ts");
+  const q = queueFilter("OVERDUE");
+  Object.assign(q, {
+    keyword: "  重试  ",
+    source: "MAIL",
+    alertLevel: "URGENT",
+    alertDays: 7
+  });
+  assert.deepEqual(queueQuery(q, 2), {
+    current: 2,
+    size: 10,
+    keyword: "重试",
+    source: "MAIL",
+    alertLevel: "URGENT",
+    alertDays: 7,
+    alertState: "OVERDUE"
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(queueQuery(queueFilter(), 1))), {
+    current: 1,
+    size: 10,
+    alertState: "OPEN"
+  });
+});
+test("没有样本不显示零耗时，超过一天保留小时", () => {
+  const { elapsed } = load("views/welcome/followUp.ts");
+  assert.equal(elapsed(null), "—");
+  assert.equal(elapsed(0), "不足 1 分钟");
+  assert.equal(elapsed(4 * 3600 + 138), "4 小时 2 分");
+  assert.equal(elapsed(26 * 3600), "1 天 2 小时");
+});
+test("AI 告警仅携带有效供应商标识", () => {
+  const { businessTarget } = load("views/notice/sysNotice/utils/business.ts");
+  assert.deepEqual(
+    businessTarget({ source: "AI", reference: "DEEP_SEEK" }).query,
+    { alertProvider: "DEEP_SEEK" }
+  );
+  assert.deepEqual(
+    businessTarget({ source: "AI", reference: "abc?user=1" }).query,
+    {}
+  );
+});

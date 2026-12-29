@@ -8,6 +8,7 @@ import type { OptionsResponse } from "@/components/ReSelect/types";
 import { usePublicHooks } from "@/hooks/usePublicHooks";
 import type { PaginationProps } from "@pureadmin/table";
 import { reactive, ref, onMounted, toRaw, computed } from "vue";
+import { useRecordLink } from "@/hooks/useRecordLink";
 import { useRoute } from "vue-router";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { addDialog } from "@/components/ReDialog/index";
@@ -191,13 +192,18 @@ export function useMailLog() {
     }
   ];
 
-  async function onDetail(row: MailSendRecordItem) {
+  useRecordLink(
+    "mailRecordId",
+    (id, current) => void onDetail({ id }, current)
+  );
+  async function onDetail(row: { id?: string | number }, current = () => true) {
     if (row.id == null) return;
 
     try {
       const { data } = await getMailSendRecordDetail<MailSendRecordItem>(
         row.id
       );
+      if (!current()) return;
       if (!data) {
         message("未找到该邮件记录", {
           type: "warning"
@@ -215,6 +221,7 @@ export function useMailLog() {
         }
       });
     } catch (e) {
+      if (!current()) return;
       console.error("加载邮件详情失败", e);
       message("加载邮件详情失败", {
         type: "error"

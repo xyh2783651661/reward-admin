@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import TrendPanel from "./TrendPanel.vue";
 import { poolLabel, type Board } from "./trends";
-import { computed } from "vue";
+import { computed, watch } from "vue";
+import { useRoute } from "vue-router";
 import type { Component } from "vue";
 import { useProviderHealthNavigation } from "../composables/useProviderHealthNavigation";
 
@@ -45,6 +46,19 @@ const {
   clearProviderContext,
   showStatus
 } = useProviderHealthNavigation();
+
+const route = useRoute();
+if (props.board === "ai") {
+  watch(
+    () =>
+      route.name === "AiProviderHealth" ? route.query.alertProvider : undefined,
+    value => {
+      if (typeof value === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(value))
+        gotoAlertRecord(value);
+    },
+    { immediate: true }
+  );
+}
 
 /** 仅 poolAware 页面向明细组件透传服务池，避免给其它页塞无效 attribute */
 const poolBindings = computed(() =>
