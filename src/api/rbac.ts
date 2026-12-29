@@ -133,6 +133,7 @@ export const deleteRole = (id: number) => {
 export const assignRoleMenus = (data: {
   roleId: number;
   menuIds: number[];
+  originalMenuIds: number[];
 }) => {
   return http.request<ApiResult>("post", "/api/admin/roles/assign-menus", {
     data

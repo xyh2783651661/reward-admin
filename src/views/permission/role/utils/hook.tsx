@@ -1,3 +1,5 @@
+import { menuChanges } from "./review";
+import { confirmChanges } from "@/components/ReChangeHistory/confirm";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { getErrorMessage } from "@/utils/error";
 import { RA_DIALOG_WIDTH } from "@/constants";
@@ -57,7 +59,7 @@ export function useRole() {
     },
     { label: "备注", prop: "remark", minWidth: 160 },
     { label: "创建时间", prop: "createdTime", minWidth: 160 },
-    { label: "操作", fixed: "right", width: 220, slot: "operation" }
+    { label: "操作", fixed: "right", width: 266, slot: "operation" }
   ];
 
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
@@ -102,10 +104,10 @@ export function useRole() {
   ]);
 
   async function loadMenuTree() {
-    if (menuTree.value.length === 0) {
-      const { data } = await getMenuTree();
-      menuTree.value = data ?? [];
-    }
+    const { code, data, msg } = await getMenuTree();
+    if (code !== 200 || !data?.length)
+      throw new Error(msg || "没有可分配的菜单");
+    menuTree.value = data;
   }
 
   function openDialog(title = "新增", row?: SysRoleVo) {
@@ -191,7 +193,10 @@ export function useRole() {
        * 已授权的菜单 id（含联动模式下自动计入的半选父级），
        * 由弹窗内的 ReMenuTree 通过 v-model 实时回写，点确定时直接提交。
        */
-      const checkedIds = ref<number[]>(detail.menuIds ?? []);
+      if (!Array.isArray(detail?.menuIds))
+        throw new Error("未能加载原有授权，请刷新重试");
+      const originalMenuIds = [...detail.menuIds];
+      const checkedIds = ref<number[]>([...originalMenuIds]);
 
       addDialog({
         title: `分配菜单权限（${row.roleName}）`,
@@ -223,9 +228,36 @@ export function useRole() {
           ),
         beforeSure: async (done, { closeLoading }) => {
           try {
+            const menuIds = [...checkedIds.value];
+            const { added, removed } = menuChanges(
+              menuTree.value,
+              originalMenuIds,
+              menuIds
+            );
+            if (!added.length && !removed.length) {
+              message("没有需要保存的权限改动", { type: "info" });
+              closeLoading();
+              return;
+            }
+            const changes = [
+              `新增 ${added.length} 项，移除 ${removed.length} 项`,
+              ...added.map(label => "＋ " + label),
+              ...removed.map(label => "－ " + label)
+            ];
+            if (
+              !(await confirmChanges(
+                `核对授权 · ${row.roleName}`,
+                changes,
+                menuIds.length ? "确认授权" : "确认清空全部权限"
+              ))
+            ) {
+              closeLoading();
+              return;
+            }
             const result = await assignRoleMenus({
               roleId: row.id,
-              menuIds: checkedIds.value
+              originalMenuIds,
+              menuIds
             });
 
             if (result.code !== 200) {

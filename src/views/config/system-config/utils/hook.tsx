@@ -1,3 +1,6 @@
+import { hasPerms } from "@/utils/auth";
+import { configChanges } from "./review";
+import { confirmChanges } from "@/components/ReChangeHistory/confirm";
 import { RA_DIALOG_WIDTH } from "@/constants";
 import dayjs from "dayjs";
 import editForm from "../form.vue";
@@ -65,7 +68,11 @@ function normalizeFormInline(
     ...row,
     id: row?.id ?? defaults.id,
     configKey: String(row?.configKey ?? defaults.configKey),
-    configValue: String(row?.configValue ?? defaults.configValue),
+    protectedValue: row?.sensitive === 1,
+    configValue:
+      row?.sensitive === 1
+        ? ""
+        : String(row?.configValue ?? defaults.configValue),
     configGroup: String(row?.configGroup ?? defaults.configGroup),
     valueType:
       (row?.valueType as SystemConfigValueType | "") || defaults.valueType,
@@ -120,7 +127,11 @@ function normalizeConfigValue(
   }
 
   if (valueType === "json") {
-    return JSON.stringify(JSON.parse(value));
+    try {
+      return JSON.stringify(JSON.parse(value));
+    } catch {
+      throw new Error("请检查配置值的 JSON 格式");
+    }
   }
 
   return value;
@@ -130,10 +141,11 @@ function buildSubmitPayload(formInline: SystemConfigItem) {
   const payload = {
     id: formInline.id,
     configKey: formInline.configKey.trim(),
-    configValue: normalizeConfigValue(
-      formInline.valueType,
-      formInline.configValue
-    ),
+    revision: formInline.revision,
+    configValue:
+      formInline.protectedValue && !formInline.configValue.trim()
+        ? undefined
+        : normalizeConfigValue(formInline.valueType, formInline.configValue),
     configGroup: formInline.configGroup.trim(),
     valueType: formInline.valueType || "string",
     description: formInline.description ?? "",
@@ -145,6 +157,8 @@ function buildSubmitPayload(formInline: SystemConfigItem) {
     throw new Error("配置 Key 为必填项");
   }
 
+  if (payload.configValue === "" && payload.sensitive)
+    throw new Error("请填写敏感配置值");
   return payload;
 }
 
@@ -204,9 +218,7 @@ export function useSystemConfig() {
       minWidth: 260,
       cellRenderer: ({ row }) => {
         if (row.sensitive === 1) {
-          return (
-            <span class="font-mono">{row.configValue ? "******" : "-"}</span>
-          );
+          return <span class="font-mono">已隐藏</span>;
         }
         if (row.valueType === "json") {
           return (
@@ -243,6 +255,7 @@ export function useSystemConfig() {
       cellRenderer: scope => (
         <el-switch
           size={scope.props.size === "small" ? "small" : "default"}
+          disabled={!hasPerms("config:systemConfig:edit")}
           loading={switchLoadMap.value[scope.index]?.loading}
           v-model={scope.row.status}
           active-value={1}
@@ -286,7 +299,7 @@ export function useSystemConfig() {
     {
       label: "操作",
       fixed: "right",
-      width: 140,
+      width: 196,
       slot: "operation"
     }
   ];
@@ -355,6 +368,8 @@ export function useSystemConfig() {
       }
 
       const result = await Promise.all(tasks);
+      if (isEdit && !(result[1] as SystemConfigItem)?.revision)
+        throw new Error("缺少配置版本，请重新加载");
       currentRow = normalizeFormInline(
         isEdit ? (result[1] as SystemConfigItem) : row
       );
@@ -365,6 +380,7 @@ export function useSystemConfig() {
       return;
     }
 
+    const before = isEdit ? { ...currentRow } : undefined;
     addDialog({
       title: `${title}配置`,
       props: {
@@ -402,6 +418,20 @@ export function useSystemConfig() {
 
           try {
             payload = buildSubmitPayload(curData);
+            const changes = configChanges(before, payload);
+            if (!changes.length) throw new Error("没有需要保存的改动");
+            if (
+              !(await confirmChanges(
+                `核对配置 · ${payload.configKey}`,
+                changes,
+                before?.sensitive === 1 && !payload.sensitive
+                  ? "取消敏感标识并保存"
+                  : "确认保存"
+              ))
+            ) {
+              closeLoading();
+              return;
+            }
           } catch (error) {
             closeLoading();
             message(getErrorMessage(error, "表单校验失败"), {
@@ -441,17 +471,12 @@ export function useSystemConfig() {
 
     try {
       await ElMessageBox.confirm(
-        `确认要<strong>${
-          targetStatus === 1 ? "启用" : "禁用"
-        }</strong><strong style='color:var(--el-color-primary)'>${
-          row.configKey
-        }</strong>吗?`,
+        `确认${targetStatus === 1 ? "启用" : "禁用"}配置「${row.configKey}」？`,
         "系统提示",
         {
           confirmButtonText: "确定",
           cancelButtonText: "取消",
           type: "warning",
-          dangerouslyUseHTMLString: true,
           draggable: true
         }
       );
@@ -467,6 +492,7 @@ export function useSystemConfig() {
     try {
       const result = await updateSystemConfig({
         id: row.id,
+        revision: row.revision,
         status: targetStatus
       });
 
@@ -495,7 +521,9 @@ export function useSystemConfig() {
   }
 
   function handleDelete(row: SystemConfigItem) {
-    deleteSystemConfig(row.id as string | number)
+    if (!row.revision)
+      return message("缺少配置版本，请刷新页面", { type: "warning" });
+    deleteSystemConfig(row.id as string | number, row.revision)
       .then(result => {
         if (result.code !== 200) {
           throw new Error(result.msg || "删除失败");

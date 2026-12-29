@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { ref, computed } from "vue";
+import { useTableViewport } from "@/hooks/useTableViewport";
+import ReChangeHistory from "@/components/ReChangeHistory/index.vue";
+import { useUserStoreHook } from "@/store/modules/user";
 import { useSystemConfig } from "./utils/hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
@@ -7,6 +11,10 @@ import Delete from "~icons/ep/delete";
 import EditPen from "~icons/ep/edit-pen";
 import AddFill from "~icons/ri/add-circle-line";
 import HugeiconsDownload01 from "~icons/hugeicons/download-01";
+
+const { tableRef, tableHeight, pager } = useTableViewport();
+const historyDrawer = ref<InstanceType<typeof ReChangeHistory>>();
+const admin = computed(() => useUserStoreHook().roles.includes("admin"));
 
 defineOptions({
   name: "SystemConfig"
@@ -68,16 +76,16 @@ function handleSearch() {
       </template>
       <template v-slot="{ size, dynamicColumns }">
         <pure-table
+          ref="tableRef"
           align-whole="center"
           showOverflowTooltip
           table-layout="auto"
           :loading="loading"
           :size="size"
-          adaptive
-          :adaptiveConfig="{ offsetBottom: 108 }"
+          :height="tableHeight"
           :data="dataList"
           :columns="dynamicColumns"
-          :pagination="{ ...pagination, size }"
+          :pagination="{ ...pagination, ...pager, size }"
           :header-cell-style="{
             background: 'var(--el-fill-color-light)',
             color: 'var(--el-text-color-primary)'
@@ -98,6 +106,17 @@ function handleSearch() {
             >
               修改
             </el-button>
+            <el-button
+              v-if="admin"
+              class="reset-margin"
+              link
+              type="primary"
+              :size="size"
+              @click="
+                historyDrawer?.open('SYSTEM_CONFIG', row.id, row.configKey)
+              "
+              >记录</el-button
+            >
             <el-popconfirm
               :title="`是否确认删除「${row.configKey}」？`"
               @confirm="handleDelete(row)"
@@ -119,5 +138,6 @@ function handleSearch() {
         </pure-table>
       </template>
     </PureTableBar>
+    <ReChangeHistory v-if="admin" ref="historyDrawer" />
   </div>
 </template>

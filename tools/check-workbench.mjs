@@ -199,3 +199,57 @@ test("AI 告警仅携带有效供应商标识", () => {
     {}
   );
 });
+
+test("敏感配置在核对时不会回显新旧值，保留原值时不能变更用途", () => {
+  const { configChanges } = load("views/config/system-config/utils/review.ts");
+  const item = {
+    configKey: "it.demo",
+    valueType: "string",
+    configGroup: "demo",
+    description: "before",
+    configValue: "",
+    sensitive: 1,
+    status: 1
+  };
+  const keep = { ...item, configValue: undefined };
+  assert.deepEqual(configChanges(item, keep), []);
+  for (const patch of [
+    { sensitive: 0 },
+    { valueType: "json" },
+    { configKey: "other" }
+  ])
+    assert.throws(() => configChanges(item, { ...keep, ...patch }), /填写新值/);
+  const replace = { ...keep, configValue: "new-secret" };
+  for (const sensitive of [0, 1]) {
+    const diff = configChanges(
+      { ...item, configValue: "old-secret" },
+      { ...replace, sensitive }
+    );
+    assert.ok(diff.length);
+    assert.doesNotMatch(JSON.stringify(diff), /secret/);
+  }
+  assert.doesNotMatch(configChanges(undefined, replace).join(""), /secret/);
+  assert.deepEqual(configChanges(item, { ...keep, description: "after" }), [
+    "说明  before → after"
+  ]);
+});
+
+test("授权预览按完整路径展示差异并保留已失效菜单编号", () => {
+  const { menuChanges } = load("views/permission/role/utils/review.ts");
+  const tree = [
+    {
+      id: 1,
+      menuName: "内容",
+      children: [{ id: 2, menuName: "发布", perms: "content:publish" }]
+    }
+  ];
+  assert.deepEqual(menuChanges(tree, [1, 8], [2, 1, 2]), {
+    added: ["内容 / 发布 · content:publish"],
+    removed: ["菜单 #8"]
+  });
+  assert.deepEqual(menuChanges(tree, [2, 1], [1, 2]), {
+    added: [],
+    removed: []
+  });
+  assert.deepEqual(menuChanges(tree, [1], []).removed, ["内容"]);
+});

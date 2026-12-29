@@ -37,9 +37,12 @@ export const updateSystemConfig = <T = Record<string, any>>(data?: object) => {
 };
 
 export const deleteSystemConfig = <T = Record<string, any>>(
-  id: string | number
+  id: string | number,
+  revision: string
 ) => {
-  return http.request<ApiResult<T>>("delete", `/api/system-configs/${id}`);
+  return http.request<ApiResult<T>>("delete", `/api/system-configs/${id}`, {
+    params: { revision }
+  });
 };
 
 export const exportSystemConfigList = (data?: object) => {

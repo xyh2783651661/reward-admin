@@ -22,6 +22,8 @@ interface SystemConfigItem {
   description: string;
   status: ToggleValue;
   sensitive: ToggleValue;
+  revision?: string;
+  protectedValue?: boolean;
   createdTime?: string;
   updatedTime?: string;
   deleted?: number;

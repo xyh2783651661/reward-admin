@@ -173,7 +173,7 @@ watch(valueType, (next, prev) => {
   if (!raw || isConfigValueCompatible(next, raw)) return;
 
   newFormInline.value.configValue = "";
-  message(`值类型已切换，原值「${raw}」不符合新类型，已清空，请重新填写`, {
+  message(`值类型已切换，原值不符合新类型，已清空，请重新填写`, {
     type: "warning"
   });
 });
@@ -381,7 +381,27 @@ defineExpose({ getRef });
 
     <el-form-item label="配置值" prop="configValue">
       <div
-        v-if="editorMode === 'image-provider-models'"
+        v-if="newFormInline.protectedValue || newFormInline.sensitive"
+        class="config-value-editor"
+      >
+        <el-input
+          v-model="newFormInline.configValue"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="
+            newFormInline.protectedValue ? '留空保留原值' : '请输入敏感配置值'
+          "
+        />
+        <p class="mt-1 text-xs leading-5 text-[var(--el-text-color-secondary)]">
+          {{
+            newFormInline.protectedValue
+              ? "原值已隐藏。修改键、类型或取消敏感标识时，请填写新值。"
+              : "保存后将无法查看原值。"
+          }}
+        </p>
+      </div>
+      <div
+        v-else-if="editorMode === 'image-provider-models'"
         class="config-value-editor"
       >
         <ImageProviderModelsField v-model="newFormInline.configValue" />
