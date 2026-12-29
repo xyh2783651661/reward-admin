@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onActivated, nextTick, ref, watch } from "vue";
+import AttemptHistory from "./AttemptHistory.vue";
 import FailureSummary from "./FailureSummary.vue";
 import { useRoute, onBeforeRouteLeave } from "vue-router";
 import {
@@ -296,16 +297,28 @@ watch(
             <el-descriptions-item label="任务标识">
               {{ detail.taskId || "-" }}
             </el-descriptions-item>
-            <el-descriptions-item v-if="detail.externalUrl" label="外部链接">
+            <el-descriptions-item
+              v-if="
+                detail.externalUrl && /^https?:\/\//i.test(detail.externalUrl)
+              "
+              label="外部链接"
+            >
               <el-link
                 :href="detail.externalUrl"
                 target="_blank"
+                rel="noopener noreferrer"
                 type="primary"
               >
                 {{ detail.externalUrl }}
               </el-link>
             </el-descriptions-item>
           </el-descriptions>
+          <AttemptHistory
+            v-if="detail.packageId && detail.platformCode"
+            :key="detail.id"
+            :record="detail"
+            @open="openDetail"
+          />
 
           <!-- 失败原文：CLI 输出常带多行堆栈，列表里截断，这里给完整且等宽排版 -->
           <div v-if="detail.status !== 'success'" class="reason-block">

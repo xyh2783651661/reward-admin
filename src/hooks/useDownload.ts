@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { recordSave } from "@/utils/downloadHistory";
 import { DownloadCanceled, type DownloadResult } from "@/utils/http/download";
 import { message } from "@/utils/message";
 import {
@@ -139,6 +140,15 @@ export function useDownload(defaults: DownloadTaskOptions = {}) {
 
 /** 单文件与批量逐个下载共享同一保存逻辑。原生下载的最终状态由浏览器展示。 */
 export async function saveDownload(data: DownloadResult, name: string) {
+  try {
+    await saveFile(data, name);
+    recordSave(data, true);
+  } catch (e) {
+    recordSave(data, false);
+    throw e;
+  }
+}
+async function saveFile(data: DownloadResult, name: string) {
   if (!(data instanceof Blob)) {
     downloadByUrl(data.url, name);
     return;

@@ -41,7 +41,12 @@ export async function requestDownload(
   options: DownloadOptions = {}
 ): Promise<DownloadResult> {
   const controller = new AbortController();
-  const progress = showDownloadProgress(() => controller.abort());
+  const progress = showDownloadProgress(() => controller.abort(), url);
+  function prepared<T extends DownloadResult>(data: T) {
+    controller.signal.throwIfAborted();
+    progress.prepared(data);
+    return data;
+  }
   let timeout: string | undefined;
   let timer: number;
   let received = 0;
@@ -108,7 +113,7 @@ export async function requestDownload(
       ) {
         throw new DownloadError("文件已失效或下载凭证不可用，请重新下载");
       }
-      return { url, size };
+      return prepared({ url, size });
     }
 
     if (!(blob instanceof Blob) || /^text\/html/i.test(blob.type)) {
@@ -120,17 +125,26 @@ export async function requestDownload(
         options.json &&
         /filename\*?=/i.test(response?.headers["content-disposition"] || "")
       ) {
-        return blob.slice(0, blob.size, "application/octet-stream");
+        return prepared(blob.slice(0, blob.size, "application/octet-stream"));
       }
+      progress.failed("服务端返回了错误信息");
       return blob;
     }
     if (options.zip && !(await hasZipEnd(blob)))
       throw new DownloadError("资源包不完整，请重新下载");
-    controller.signal.throwIfAborted();
-    return blob;
+    return prepared(blob);
   } catch (error) {
-    if (timeout) throw new DownloadError(timeout);
-    if (controller.signal.aborted) throw new DownloadCanceled();
+    if (timeout) {
+      progress.failed(timeout);
+      throw new DownloadError(timeout);
+    }
+    if (controller.signal.aborted) {
+      progress.failed("已取消");
+      throw new DownloadCanceled();
+    }
+    progress.failed(
+      error instanceof DownloadError ? error.message : "下载请求失败"
+    );
     throw error;
   } finally {
     window.clearTimeout(timer);

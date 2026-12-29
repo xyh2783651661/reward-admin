@@ -45,6 +45,8 @@ async function download(respond, progress, fetch) {
             cancel = onCancel;
             return {
               update() {},
+              prepared() {},
+              failed() {},
               close() {
                 closed = true;
               }

@@ -371,3 +371,47 @@ test("计价明细按供应商与模型定位失败记录，币种和缺价独�
   assert.deepEqual(modelQuery(rows[1]), { model: "Bar", billingModel: "V1" });
   assert.equal(currencyPrefix("EUR"), "EUR ");
 });
+
+test("下载中心仅保留安全摘要，区分准备、交接、失败与取消", () => {
+  const h = load("utils/downloadHistory.ts", { vue });
+  let aborted = 0;
+  const slow = h.beginTransfer(
+    "/api/publish-packages/69/download",
+    () => aborted++
+  );
+  slow.update(10, "10 B");
+  assert.equal(h.activeTransfers.value, 1);
+  assert.equal(h.transfers.value[0].packageId, 69);
+  h.clearTransfers();
+  assert.equal(h.transfers.value.length, 1);
+  const file = { size: 1024, url: "/api/downloads/secret" };
+  const ready = h.beginTransfer("/api/export?identity=private", () => {});
+  ready.prepared(file);
+  assert.equal(h.transfers.value[0].phase, "ready");
+  h.recordSave(file, true);
+  assert.equal(h.transfers.value[0].phase, "browser");
+  assert.doesNotMatch(JSON.stringify(h.transfers.value), /secret|private/);
+  slow.cancel();
+  slow.failed("网络异常");
+  assert.equal(aborted, 1);
+  assert.equal(h.transfers.value[1].phase, "cancelled");
+  assert.equal(h.activeTransfers.value, 0);
+  const error = { size: 0 };
+  h.beginTransfer("/api/export", () => {}).prepared(error);
+  h.recordSave(error, false);
+  assert.equal(h.transfers.value[0].phase, "failed");
+});
+test("清理保持进行中的下载，注销终止请求且迟到的响应不会重建记录", () => {
+  const h = load("utils/downloadHistory.ts", { vue });
+  let stopped = false;
+  const first = h.beginTransfer("/api/export", () => (stopped = true));
+  for (let i = 0; i < 35; i++)
+    h.beginTransfer("/api/export", () => {}).failed("失败");
+  assert.equal(h.transfers.value.length, 31);
+  h.clearTransfers();
+  assert.equal(h.activeTransfers.value, 1);
+  h.resetTransfers();
+  assert(stopped);
+  first.prepared({ size: 3 });
+  assert.deepEqual(h.transfers.value, []);
+});

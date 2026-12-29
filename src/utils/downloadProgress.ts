@@ -1,9 +1,11 @@
 import { h, ref } from "vue";
+import { beginTransfer } from "./downloadHistory";
 import { ElButton, ElNotification } from "element-plus";
 import { formatBytes } from "@pureadmin/utils";
 
 /** 快速请求不闪通知。原生下载交接之后的进度、暂停、取消由浏览器负责。 */
-export function showDownloadProgress(cancel: () => void) {
+export function showDownloadProgress(cancel: () => void, url: string) {
+  const transfer = beginTransfer(url, cancel);
   const status = ref("正在准备文件…");
   let notice: ReturnType<typeof ElNotification> | undefined;
   const timer = window.setTimeout(() => {
@@ -17,7 +19,7 @@ export function showDownloadProgress(cancel: () => void) {
           h("div", status.value),
           h(
             ElButton,
-            { link: true, type: "primary", onClick: cancel },
+            { link: true, type: "primary", onClick: transfer.cancel },
             () => "取消下载"
           )
         ])
@@ -25,6 +27,8 @@ export function showDownloadProgress(cancel: () => void) {
   }, 800);
 
   return {
+    prepared: transfer.prepared,
+    failed: transfer.failed,
     update(loaded: number, total?: number, rate?: number) {
       const parts = [formatBytes(loaded)];
       if (total && total >= loaded) {
@@ -39,6 +43,7 @@ export function showDownloadProgress(cancel: () => void) {
           parts.push("约剩 " + Math.ceil((total - loaded) / rate) + " 秒");
       }
       status.value = parts.join(" ");
+      transfer.update(loaded, status.value);
     },
     close() {
       window.clearTimeout(timer);
