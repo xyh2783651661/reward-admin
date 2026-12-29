@@ -11,7 +11,9 @@ import EditPen from "~icons/ep/edit-pen";
 import View from "~icons/ep/view";
 import Delete from "~icons/ep/delete";
 import Promotion from "~icons/ep/promotion";
-import RefreshRight from "~icons/ep/refresh-right";
+import { canProcess } from "./utils/delivery";
+import { useTableViewport } from "@/hooks/useTableViewport";
+const { tableRef, tableHeight, pager } = useTableViewport();
 
 defineOptions({
   name: "MailSendTask"
@@ -33,7 +35,6 @@ const {
   openDialog,
   openDetail,
   handleSend,
-  handleRetry,
   loadStatusOptions
 } = useMailSendTask();
 
@@ -93,16 +94,16 @@ onMounted(() => {
       </template>
       <template v-slot="{ size, dynamicColumns }">
         <pure-table
+          ref="tableRef"
           align-whole="center"
           showOverflowTooltip
           table-layout="auto"
           :loading="loading"
           :size="size"
-          adaptive
-          :adaptiveConfig="{ offsetBottom: 108 }"
+          :height="tableHeight"
           :data="dataList"
           :columns="dynamicColumns"
-          :pagination="{ ...pagination, size }"
+          :pagination="{ ...pagination, ...pager, size }"
           :header-cell-style="{
             background: 'var(--el-fill-color-light)',
             color: 'var(--el-text-color-primary)'
@@ -120,7 +121,7 @@ onMounted(() => {
               :icon="useRenderIcon(View)"
               @click="openDetail(row)"
             >
-              查看
+              {{ canProcess(row.status) ? "诊断与处理" : "查看" }}
             </el-button>
             <el-button
               v-if="row.status === 0"
@@ -146,18 +147,6 @@ onMounted(() => {
               @click="handleSend(row)"
             >
               发送
-            </el-button>
-            <el-button
-              v-if="row.status === 3 || row.status === 4"
-              v-perms="'config:mailTask:retry'"
-              class="reset-margin"
-              link
-              type="primary"
-              :size="size"
-              :icon="useRenderIcon(RefreshRight)"
-              @click="handleRetry(row)"
-            >
-              重试
             </el-button>
             <el-popconfirm
               v-if="row.status === 0 || row.status === 5"

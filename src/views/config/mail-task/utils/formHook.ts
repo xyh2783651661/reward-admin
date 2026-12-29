@@ -1,12 +1,11 @@
 import { ref, reactive, computed } from "vue";
 import { message } from "@/utils/message";
-import { ElMessageBox } from "element-plus";
+import { confirmAndSend } from "./send";
+import { resultData, getErrorMessage } from "@/utils/error";
 import {
   addMailSendTask,
   updateMailSendTask,
   getMailRecipientList,
-  checkMailSendTask,
-  sendMailSendTask,
   uploadMailAttachment
 } from "@/api/system";
 import type { MailSendTaskAttachment, MailSendTaskFormInline } from "./types";
@@ -23,6 +22,7 @@ export interface RecipientOption {
 export interface MailSendTaskFormProps {
   formInline: MailSendTaskFormInline;
   isEdit: boolean;
+  onSaved?: () => void;
   onSuccess?: () => void;
   onClose?: () => void;
 }
@@ -113,71 +113,39 @@ export function useMailSendTaskForm(props: MailSendTaskFormProps) {
   }
 
   async function save(draft = true) {
-    if (form.recipientIds.length === 0) {
+    if (saving.value || sending.value) return;
+    if (!form.recipientIds.length) {
       message("请选择收件人", { type: "warning" });
       return;
     }
-    await formRef.value.validate();
-    saving.value = true;
+    const loading = draft ? saving : sending;
+    loading.value = true;
     try {
-      const payload = {
-        id: form.id,
-        taskName: form.taskName,
-        subject: form.subject,
-        content: form.content,
-        remark: form.remark,
-        recipientIds: form.recipientIds,
-        attachments: form.attachments
-      };
-      const r: any = isEdit.value
-        ? await updateMailSendTask(payload)
-        : await addMailSendTask(payload);
-      if (r.code === 200) {
-        message(draft ? "草稿已保存" : "保存成功", { type: "success" });
+      if (!(await formRef.value.validate().catch(() => false))) return;
+      const data = resultData(
+        await (form.id
+          ? updateMailSendTask({ ...form })
+          : addMailSendTask({ ...form }))
+      );
+      if (!data?.id) throw new Error("保存结果未确认，请刷新任务列表");
+      form.id = data.id;
+      if (draft) {
+        message("草稿已保存", { type: "success" });
         props.onSuccess?.();
-      } else {
-        message(r.msg || "保存失败", { type: "error" });
+        return;
       }
+      props.onSaved?.();
+      if (await confirmAndSend(data.id)) props.onSuccess?.();
+      else message("未发送，已保留草稿", { type: "info" });
+    } catch (e) {
+      message(getErrorMessage(e, "操作结果未确认，请刷新任务列表核对"), {
+        type: "error"
+      });
     } finally {
-      saving.value = false;
+      loading.value = false;
     }
   }
-
-  /** 发送前检查并确认 */
-  async function send() {
-    if (!form.id) {
-      // 未保存，先保存
-      await save(false);
-      return;
-    }
-    const { data } = await checkMailSendTask(form.id);
-    const check = data as any;
-    if (check.valid <= 0) {
-      message("没有有效收件人，无法发送", { type: "warning" });
-      return;
-    }
-    let tip = `共选择 ${check.total} 人<br/>有效邮箱：${check.valid}<br/>缺少邮箱：${check.missingEmail}`;
-    tip += `<br/>格式错误：${check.invalidEmail}<br/>重复邮箱：${check.duplicateEmail}`;
-    tip += `<br/>最终发送：${check.valid} 人`;
-    await ElMessageBox.confirm(tip, "发送确认", {
-      confirmButtonText: "确认发送",
-      cancelButtonText: "取消",
-      type: "warning",
-      dangerouslyUseHTMLString: true
-    });
-    sending.value = true;
-    try {
-      const r: any = await sendMailSendTask(form.id);
-      if (r.code === 200) {
-        message("任务已提交发送！", { type: "success" });
-        props.onSuccess?.();
-      } else {
-        message(r.msg || "发送失败", { type: "error" });
-      }
-    } finally {
-      sending.value = false;
-    }
-  }
+  const send = () => save(false);
 
   function cancel() {
     props.onClose?.();

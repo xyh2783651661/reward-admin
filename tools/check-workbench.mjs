@@ -253,3 +253,49 @@ test("授权预览按完整路径展示差异并保留已失效菜单编号", ()
   });
   assert.deepEqual(menuChanges(tree, [1], []).removed, ["内容"]);
 });
+
+test("邮件诊断区分退信、未知和可操作的终态", () => {
+  const { deliveryAdvice, invalidLabel, canProcess } = load(
+    "views/config/mail-task/utils/delivery.ts"
+  );
+  assert.match(deliveryAdvice("SMTP_550"), /拒收/);
+  assert.match(deliveryAdvice("SMTP_AUTH_FAILED"), /授权码/);
+  assert.match(deliveryAdvice("SEND_STATUS_WRITEBACK_FAILED"), /可能已经投递/);
+  assert.equal(invalidLabel("DUPLICATE_EMAIL"), "重复邮箱");
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].filter(canProcess), [3, 4, 6]);
+});
+test("发送核对使用服务端收件快照，取消或过期不报成功", async () => {
+  let confirm = false,
+    success = 0,
+    submitted = [];
+  const { confirmAndSend } = load("views/config/mail-task/utils/send.ts", {
+    vue: vue,
+    "element-plus": {
+      ElMessageBox: {
+        confirm: () => (confirm ? Promise.resolve() : Promise.reject("cancel"))
+      }
+    },
+    "@/utils/message": {
+      message: (_text, opt) => {
+        if (opt.type === "success") success++;
+      }
+    },
+    "@/utils/error": load("utils/error.ts"),
+    "@/api/mail": {
+      checkMailSendTask: async () => ({
+        code: 200,
+        data: { snapshot: "s11", total: 2, valid: 1 }
+      }),
+      sendMailSendTask: async (...args) => {
+        submitted.push(args);
+        return { code: 409, msg: "草稿已修改" };
+      }
+    }
+  });
+  assert.equal(await confirmAndSend(1), false);
+  assert.equal(submitted.length, 0);
+  confirm = true;
+  await assert.rejects(confirmAndSend(1), /草稿已修改/);
+  assert.deepEqual(submitted, [[1, "s11"]]);
+  assert.equal(success, 0);
+});

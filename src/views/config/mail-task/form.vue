@@ -14,6 +14,7 @@ const props = withDefaults(
   defineProps<{
     formInline: MailSendTaskFormInline;
     isEdit: boolean;
+    onSaved?: () => void;
     onSuccess?: () => void;
     onClose?: () => void;
   }>(),
@@ -251,9 +252,17 @@ function preview() {
         <el-button :icon="useRenderIcon('ri:eye-line')" @click="preview">
           预览
         </el-button>
-        <el-button :loading="saving" @click="save(true)">保存草稿</el-button>
-        <el-button type="primary" :loading="sending" @click="send">
-          发送
+        <el-button :disabled="sending" :loading="saving" @click="save(true)"
+          >保存草稿</el-button
+        >
+        <el-button
+          v-perms="'config:mailTask:send'"
+          type="primary"
+          :disabled="saving"
+          :loading="sending"
+          @click="send"
+        >
+          保存并确认发送
         </el-button>
       </div>
     </el-form>

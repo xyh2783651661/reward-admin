@@ -87,13 +87,21 @@ export const getMailSendTaskList = <T = Record<string, any>>(data?: object) => {
 };
 
 export const addMailSendTask = (data?: object) => {
-  return http.request<ApiResult>("post", "/api/mail-send-tasks/add", { data });
+  return http.request<ApiResult<{ id: number }>>(
+    "post",
+    "/api/mail-send-tasks/add",
+    { data }
+  );
 };
 
 export const updateMailSendTask = (data?: object) => {
-  return http.request<ApiResult>("post", "/api/mail-send-tasks/update", {
-    data
-  });
+  return http.request<ApiResult<{ id: number }>>(
+    "post",
+    "/api/mail-send-tasks/update",
+    {
+      data
+    }
+  );
 };
 
 export const deleteMailSendTask = (id: string | number) => {
@@ -123,13 +131,58 @@ export const checkMailSendTask = <T = Record<string, any>>(
   return http.request<ApiResult<T>>("get", `/api/mail-send-tasks/${id}/check`);
 };
 
-export const sendMailSendTask = (id: string | number) => {
-  return http.request<ApiResult>("post", `/api/mail-send-tasks/${id}/send`);
-};
+type Id = string | number;
+export interface Delivery {
+  task: {
+    id: Id;
+    taskNo: string;
+    taskName?: string;
+    subject: string;
+    status: number;
+    validCount: number;
+    successCount: number;
+    failedCount: number;
+    createdTime?: string;
+    startedAt?: string;
+    finishedAt?: string;
+    remark?: string;
+  };
+  revision: string;
+  retryable: number;
+  uncertain: number;
+  invalid: number;
+  waiting: number;
+  inconsistent: number;
+  failures: Record<string, number>;
+}
 
-export const retryMailSendTask = (id: string | number) => {
-  return http.request<ApiResult>("post", `/api/mail-send-tasks/${id}/retry`);
-};
+export const getDelivery = (id: Id) =>
+  http.request<ApiResult<Delivery>>(
+    "get",
+    `/api/mail-send-tasks/${id}/delivery`
+  );
+
+export const sendMailSendTask = (id: Id, snapshot: string) =>
+  http.request<ApiResult<boolean>>("post", `/api/mail-send-tasks/${id}/send`, {
+    params: { snapshot }
+  });
+
+export const retryMailSendTask = (id: Id, revision: string, recordId?: Id) =>
+  http.request<ApiResult<number>>("post", `/api/mail-send-tasks/${id}/retry`, {
+    data: { revision, recordId }
+  });
+
+export const verifyDelivery = (
+  id: Id,
+  revision: string,
+  recordId: Id,
+  accepted: boolean
+) =>
+  http.request<ApiResult<boolean>>(
+    "post",
+    `/api/mail-send-tasks/${id}/verify`,
+    { data: { revision, recordId, accepted } }
+  );
 
 export const cancelMailSendTask = (id: string | number) => {
   return http.request<ApiResult>("post", `/api/mail-send-tasks/${id}/cancel`);

@@ -1,7 +1,9 @@
+import type { DetailTagType } from "@/components/ReDetail";
 import dayjs from "dayjs";
 import { message } from "@/utils/message";
 import { getErrorMessage } from "@/utils/error";
-import { ElMessageBox } from "element-plus";
+import { confirmAndSend } from "./send";
+import { ElTag } from "element-plus";
 import { ref, h, computed } from "vue";
 import type { SearchField } from "@/components/ReSearchBar/types";
 import { addDialog, closeDialog } from "@/components/ReDialog";
@@ -12,9 +14,6 @@ import {
   getMailSendTaskList,
   getMailSendTaskDetail,
   deleteMailSendTask,
-  sendMailSendTask,
-  retryMailSendTask,
-  checkMailSendTask,
   getMailSendTaskOptions
 } from "@/api/system";
 import { useCrudTable } from "../../composables";
@@ -26,7 +25,8 @@ export const taskStatusMap: Record<number, { label: string; tag: string }> = {
   2: { label: "发送成功", tag: "success" },
   3: { label: "部分成功", tag: "warning" },
   4: { label: "发送失败", tag: "danger" },
-  5: { label: "已取消", tag: "info" }
+  5: { label: "已取消", tag: "info" },
+  6: { label: "待核实", tag: "warning" }
 };
 
 export function useMailSendTask() {
@@ -69,9 +69,12 @@ export function useMailSendTask() {
       align: "center",
       cellRenderer: ({ row }) =>
         h(
-          "el-tag",
-          { type: taskStatusMap[row.status]?.tag ?? "info", size: "small" },
-          taskStatusMap[row.status]?.label ?? row.status
+          ElTag,
+          {
+            type: (taskStatusMap[row.status]?.tag ?? "info") as DetailTagType,
+            size: "small"
+          },
+          () => taskStatusMap[row.status]?.label ?? row.status
         )
     },
     {
@@ -81,7 +84,7 @@ export function useMailSendTask() {
       formatter: ({ createdTime }) =>
         createdTime ? dayjs(createdTime).format("YYYY-MM-DD HH:mm:ss") : "-"
     },
-    { label: "操作", fixed: "right", width: 260, slot: "operation" }
+    { label: "操作", fixed: "right", width: 232, slot: "operation" }
   ];
 
   /** 新建/编辑：全屏弹层，内联按钮提交 */
@@ -99,6 +102,7 @@ export function useMailSendTask() {
           h(editForm, {
             formInline,
             isEdit,
+            onSaved: () => onSearch(),
             onSuccess: () => {
               closeDialog(options, index);
               onSearch();
@@ -143,84 +147,30 @@ export function useMailSendTask() {
       });
   }
 
-  /** 详情：全屏弹层，props 传数据 */
-  function openDetail(row: any) {
-    getMailSendTaskDetail(row.id)
-      .then(({ data }) => {
-        addDialog({
-          title: data.taskName || data.taskNo || "邮件发送任务详情",
-          fullscreen: true,
-          fullscreenIcon: true,
-          hideFooter: true,
-          contentRenderer: () => h(detailComp, { record: data })
-        });
-      })
-      .catch(e => {
-        message(getErrorMessage(e, "加载任务详情失败"), { type: "error" });
-      });
+  function openDetail(row: { id: string | number }) {
+    addDialog({
+      title: "邮件投递详情",
+      fullscreen: true,
+      fullscreenIcon: true,
+      hideFooter: true,
+      contentRenderer: () =>
+        h(detailComp, { taskId: row.id, onChanged: () => onSearch() })
+    });
   }
 
   /** 发送：先检查再确认 */
   async function handleSend(row: any) {
+    if (sendLoadingMap.value[row.id]) return;
+    sendLoadingMap.value[row.id] = true;
     try {
-      const { data } = await checkMailSendTask(row.id);
-      const check = data as any;
-      if (check.valid <= 0) {
-        message("没有有效收件人，无法发送", { type: "warning" });
-        return;
-      }
-      await ElMessageBox.confirm(
-        h("div", [
-          h("div", `主题：${row.subject}`),
-          h("div", `收件人：${check.valid} 人`),
-          h("div", "发送后将进入异步发送队列。")
-        ]),
-        "确认发送？",
-        {
-          confirmButtonText: "确认发送",
-          cancelButtonText: "取消",
-          type: "warning"
-        }
-      );
-      sendLoadingMap.value[row.id] = true;
-      const r: any = await sendMailSendTask(row.id);
-      if (r.code === 200) {
-        message("任务已提交发送！", { type: "success" });
-        onSearch();
-      } else {
-        message(r.msg || "发送失败", { type: "error" });
-      }
-    } catch (e: any) {
-      if (e !== "cancel" && e?.message !== "cancel") {
-        message(e?.msg || e?.message || "发送失败", { type: "error" });
-      }
+      if (await confirmAndSend(row.id)) onSearch();
+    } catch (e) {
+      message(getErrorMessage(e, "发送结果未确认，请刷新任务状态"), {
+        type: "error"
+      });
     } finally {
       sendLoadingMap.value[row.id] = false;
     }
-  }
-
-  function handleRetry(row: any) {
-    ElMessageBox.confirm(
-      `确认重新发送任务「${row.taskName || row.taskNo}」中失败的收件人？`,
-      "失败重试",
-      {
-        confirmButtonText: "确定",
-        cancelButtonText: "取消",
-        type: "warning"
-      }
-    )
-      .then(async () => {
-        try {
-          const r: any = await retryMailSendTask(row.id);
-          if (r.code !== 200) throw new Error(r.msg || "重试失败");
-          message("失败收件人已重新进入发送队列", { type: "success" });
-          onSearch();
-        } catch (e) {
-          message(getErrorMessage(e, "重试失败"), { type: "error" });
-        }
-      })
-      // 用户取消确认框时静默处理
-      .catch(() => {});
   }
 
   // 搜索区字段配置：4 项一行平铺
@@ -263,7 +213,6 @@ export function useMailSendTask() {
     openDialog,
     openDetail,
     handleSend,
-    handleRetry,
     loadStatusOptions
   };
 }
