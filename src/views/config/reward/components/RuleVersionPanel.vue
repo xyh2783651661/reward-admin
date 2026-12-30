@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RA_DRAWER_WIDTH } from "@/constants";
 import { computed, ref } from "vue";
 import { useRuleVersion } from "../utils/useRuleVersion";
 
@@ -8,6 +9,7 @@ defineOptions({
 
 const {
   visible,
+  ready,
   loading,
   saving,
   simulating,
@@ -100,19 +102,41 @@ defineExpose({
   <el-drawer
     v-model="visible"
     title="规则版本与半年试算"
-    size="82%"
+    :size="RA_DRAWER_WIDTH.wide"
     :close-on-click-modal="false"
   >
-    <div class="flex flex-col gap-3">
+    <el-skeleton v-if="loading" :rows="6" animated />
+    <el-alert
+      v-else-if="!ready"
+      type="error"
+      :closable="false"
+      title="无法确认当前版本，请重新读取"
+    >
+      <el-button @click="loadDraft">重试</el-button>
+    </el-alert>
+    <div v-else class="flex flex-col gap-3">
       <el-alert type="info" :closable="false" show-icon>
         <template #title>
           当前生效版本 {{ currentVersionLabel }} · 已启用 {{ enabledCount }}/{{
             rules.length
           }}
-          条 · 草稿修订 #{{ draftRevision }}
+          条 ·
+          {{ draftRevision ? "草稿修订 #" + draftRevision : "尚未保存草稿" }}
         </template>
         <div class="text-xs leading-5">
-          草稿只用于试算，不影响线上计算；只有「正式发布」才会改变出分口径。
+          保存草稿 → 半年试算 → 核对差异 →
+          正式发布。草稿和试算均不影响线上计算。
+          <strong>{{
+            dirty
+              ? "有未保存的修改"
+              : staleSimulation
+                ? "草稿已更新，请重新试算"
+                : canPublish
+                  ? "试算通过，可正式发布"
+                  : simulation?.identicalRules
+                    ? "规则与生效版本相同，无需发布"
+                    : "发布需要有效试算凭据和可比样本"
+          }}</strong>
           每次正式发布自动生成新的不可变版本号，历史结果仍指向它当时使用的版本。
         </div>
       </el-alert>

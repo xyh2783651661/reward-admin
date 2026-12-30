@@ -23,7 +23,7 @@ export type PublishRecord = {
   errorType?: string;
   /** 失败归类中文名，后端已给，前端不必再维护映射 */
   errorTypeLabel?: string;
-  /** 结果说明；失败时为原因原文 */
+  /** 结果说明；失败时为可公开的处理摘要 */
   message?: string;
   taskId?: string;
   externalUrl?: string;
@@ -76,7 +76,7 @@ export const getPublishRecordPage = (params?: object) => {
   );
 };
 
-/** 查询单条详情（看完整失败原文） */
+/** 查询单条详情（失败原因摘要） */
 export const getPublishRecordDetail = (id: number) => {
   return http.request<ApiResult<PublishRecord>>(
     "get",

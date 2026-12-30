@@ -1,7 +1,8 @@
 import { usePageSize } from "@/hooks/usePageSize";
 import { ref, reactive, computed, onScopeDispose } from "vue";
 import { getErrorMessage, resultData } from "@/utils/error";
-import { useRouter } from "vue-router";
+import { dayWindow } from "@/utils/dayWindow";
+import { useRoute, useRouter } from "vue-router";
 import { message } from "@/utils/message";
 import { formatBytes } from "@pureadmin/utils";
 import { useDownload } from "@/hooks/useDownload";
@@ -130,8 +131,11 @@ export function usePublishPackage() {
   }
 
   const { initialSize, saveSize } = usePageSize(10);
+  const route = useRoute();
+  const snapshot = dayWindow(route.query);
   const form = reactive({
-    status: "",
+    status: route.query.status === "outcomes" ? "outcomes" : "",
+    createdThrough: snapshot[1]?.replace(" ", "T"),
     current: 1,
     size: initialSize
   });
@@ -324,10 +328,13 @@ export function usePublishPackage() {
       label: "状态",
       type: "select",
       placeholder: "全部",
-      options: Object.entries(PACKAGE_STATUS_LABELS).map(([value, label]) => ({
-        label,
-        value
-      }))
+      options: [
+        { label: "已发布或失败", value: "outcomes" },
+        ...Object.entries(PACKAGE_STATUS_LABELS).map(([value, label]) => ({
+          label,
+          value
+        }))
+      ]
     }
   ]);
 
@@ -368,6 +375,8 @@ export function usePublishPackage() {
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
+    form.createdThrough = undefined;
+    form.status = "";
     form.current = 1;
     onSearch();
   }

@@ -39,6 +39,7 @@ export function useWeChatIdentity() {
     handleCurrentChange
   } = useCrudTable({
     searchApi: getWeChatIdentityPage,
+    queryKeys: ["keyword", "userId"],
     deleteApi: unbindWeChatIdentity,
     defaultForm: { keyword: "", userId: "" as number | "" },
     deleteMessage: () => "已解绑该微信身份"
@@ -49,7 +50,7 @@ export function useWeChatIdentity() {
       prop: "keyword",
       label: "关键字",
       type: "input",
-      placeholder: "昵称 / 微信标识片段"
+      placeholder: "真实昵称或微信标识片段（未命名为占位）"
     },
     {
       prop: "userId",

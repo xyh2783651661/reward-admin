@@ -1,3 +1,4 @@
+import { dayWindow } from "@/utils/dayWindow";
 import { usePageSize } from "@/hooks/usePageSize";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { getErrorMessage, resultData } from "@/utils/error";
@@ -45,7 +46,8 @@ export function useSystemLog(_tableRef: Ref) {
     bizId: "",
     operatorId: "",
     operatorName: "",
-    requestTime: ["", ""],
+    requestTime: dayWindow(route.query),
+    effectiveOnly: queryText("effectiveOnly") === "true",
     current: 1,
     size: initialSize
   });
@@ -326,6 +328,7 @@ export function useSystemLog(_tableRef: Ref) {
       if (!["current", "size", "requestTime"].includes(key)) form[key] = "";
     }
     form.requestTime = [];
+    form.effectiveOnly = false;
     form.current = 1;
   };
 

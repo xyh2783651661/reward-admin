@@ -103,7 +103,12 @@ const greeting = computed(() => {
 const headline = computed(
   () => summary.value.headline ?? emptySummary.headline
 );
-const summaryCards = computed(() => summary.value.summaryCards ?? []);
+const summaryCards = computed(() =>
+  (summary.value.summaryCards ?? []).map(card => ({
+    ...card,
+    path: card.drillPath || card.path
+  }))
+);
 const quickEntries = computed(() => summary.value.quickEntries ?? []);
 const focusItems = computed(() => summary.value.focusItems ?? []);
 const healthLights = computed(() => health.value.lights ?? []);
@@ -229,6 +234,11 @@ onMounted(() => void loadWorkbench());
       >
     </el-alert>
 
+    <FollowUp
+      v-if="userStore.roles.includes('admin')"
+      ref="followUp"
+      @changed="reloadActivity"
+    />
     <MetricCards
       :cards="summaryCards"
       :loading="loading.summary"
@@ -237,11 +247,6 @@ onMounted(() => void loadWorkbench());
       @retry="sections.summary"
     />
 
-    <FollowUp
-      v-if="userStore.roles.includes('admin')"
-      ref="followUp"
-      @changed="reloadActivity"
-    />
     <div class="workbench__grid">
       <div class="workbench__main">
         <QuickEntries

@@ -1,3 +1,4 @@
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { hasPerms } from "@/utils/auth";
 import { configChanges } from "./review";
 import { confirmChanges } from "@/components/ReChangeHistory/confirm";
@@ -322,7 +323,19 @@ export function useSystemConfig() {
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
   let latestSearchId = 0;
 
+  const queryState = useListQuerySync(form, {
+    keys: [
+      "configKey",
+      "description",
+      "configGroup",
+      "status",
+      "current",
+      "size"
+    ],
+    onExternalChange: onSearch
+  });
   async function onSearch() {
+    queryState.syncToUrl();
     const searchId = ++latestSearchId;
     loading.value = true;
 

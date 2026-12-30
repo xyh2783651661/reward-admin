@@ -320,7 +320,7 @@ onKeyStroke("ArrowDown", handleDown);
       v-model="keyword"
       size="large"
       clearable
-      placeholder="搜索菜单、任务、图片、内容包"
+      placeholder="搜索菜单、用户、供应商、平台、任务或配置键"
       maxlength="80"
       @input="inputChanged"
     >

@@ -30,3 +30,10 @@ export const RA_DIALOG_WIDTH = {
   md: "680px",
   lg: "960px"
 } as const;
+
+/** 窄屏使用全部可用宽度，详情、关联和宽表三档。 */
+export const RA_DRAWER_WIDTH = {
+  detail: "min(600px, 100%)",
+  related: "min(760px, 100%)",
+  wide: "min(1180px, 100%)"
+} as const;

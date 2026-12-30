@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { healthCounts } from "./health";
 import { computed } from "vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { formatUpdatedAgo } from "./useBoardAutoRefresh";
@@ -43,57 +44,35 @@ const emit = defineEmits<{
   (e: "view-alerts"): void;
 }>();
 
+const health = computed(() => healthCounts(props.providers));
 const segments = computed(() => {
-  const s = props.stats;
+  const { counts: s } = health.value;
   return [
-    { key: "UP", label: "正常", count: s.upCount, tone: "success" },
-    { key: "WARN", label: "预警", count: s.warnCount, tone: "warning" },
-    { key: "DOWN", label: "停机", count: s.downCount, tone: "danger" },
-    {
-      key: "SUSPENDED",
-      label: "已暂停",
-      count: s.suspendedCount,
-      tone: "info"
-    }
+    { key: "UP", label: "正常", count: s.UP, tone: "success" },
+    { key: "WARN", label: "预警", count: s.WARN, tone: "warning" },
+    { key: "DOWN", label: "异常", count: s.DOWN, tone: "danger" },
+    { key: "SUSPENDED", label: "已暂停", count: s.SUSPENDED, tone: "info" },
+    { key: "DISABLED", label: "已关闭", count: s.DISABLED, tone: "info" },
+    ...(s.UNKNOWN
+      ? [{ key: "UNKNOWN", label: "未知", count: s.UNKNOWN, tone: "warning" }]
+      : [])
   ];
 });
-
-const segmentTotal = computed(() =>
-  segments.value.reduce((sum, seg) => sum + seg.count, 0)
-);
-
-/** 可用率只统计参与调度的（不含暂停） */
-const activeRows = computed(() =>
-  props.providers.filter(item => item.enabled && item.status !== "SUSPENDED")
-);
-const availability = computed(() => {
-  const active = activeRows.value.length;
-  if (!active) return null;
-  return (
-    Math.round(
-      (activeRows.value.filter(item => item.status === "UP").length / active) *
-        1000
-    ) / 10
-  );
-});
-
+const segmentTotal = computed(() => props.providers.length);
+const availability = computed(() => health.value.availability);
 const abnormalCount = computed(
-  () => props.stats.warnCount + props.stats.downCount
+  () =>
+    health.value.counts.WARN +
+    health.value.counts.DOWN +
+    health.value.counts.UNKNOWN
 );
-
 const verdict = computed(() => {
-  if (!props.providers.length) return { text: "暂无数据", tone: "info" };
-  if (!activeRows.value.length)
-    return { text: "无已启用且未暂停的来源", tone: "info" };
-  const down = activeRows.value.filter(row => row.status === "DOWN").length;
-  const warn = activeRows.value.filter(row => row.status === "WARN").length;
-  if (down)
-    return { text: down + " 个" + props.entityLabel + "停机", tone: "danger" };
-  if (warn)
-    return { text: warn + " 个" + props.entityLabel + "预警", tone: "warning" };
-  if (activeRows.value.some(row => row.status !== "UP"))
-    return { text: "存在未知状态", tone: "info" };
-  return { text: "启用中均正常", tone: "success" };
+  const { enabled, counts: s } = health.value;
+  if (!enabled) return { text: "暂无启用项", tone: "info" };
+  return {
+    text: "正常 " + s.UP + " / 启用 " + enabled + "（含暂停）",
+    tone: s.DOWN ? "danger" : s.UP === enabled ? "success" : "warning"
+  };
 });
 
 const failRate = computed(() => {
@@ -149,7 +128,7 @@ function onKeywordKeydown(event: KeyboardEvent) {
             :class="{ 'is-active': filter === 'all' }"
             @click="emit('filter', 'all')"
           >
-            全部 {{ stats.totalProviders }}
+            全部 {{ providers.length }}
           </button>
           <button
             type="button"

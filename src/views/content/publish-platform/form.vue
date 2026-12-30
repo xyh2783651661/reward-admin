@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPerms } from "@/utils/auth";
 import { computed, ref } from "vue";
 import type { FormRules } from "element-plus";
 import { ReSelect } from "@/components/ReSelect";
@@ -185,6 +186,7 @@ const formRules: FormRules = {
     <el-form-item label="状态" prop="enabled">
       <el-switch
         v-model="newFormInline.enabled"
+        :disabled="isEdit && !hasPerms('publishPlatform:index:enable')"
         :active-value="1"
         :inactive-value="0"
         inline-prompt

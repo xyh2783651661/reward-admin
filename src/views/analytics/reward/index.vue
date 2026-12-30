@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { hasPerms } from "@/utils/auth";
+import { getRewardUserPage } from "@/api/reward";
+import { stageLabel, rewardLabel } from "./labels";
 import {
   getAnalyticsRewardOverview,
   type AnalyticsRewardOverview
@@ -24,12 +28,46 @@ import { peakIndex, sum } from "../utils/series";
 
 defineOptions({ name: "AnalyticsReward" });
 
+const route = useRoute();
+const router = useRouter();
+const userId = computed(() =>
+  route.query.userId === undefined ? undefined : Number(route.query.userId)
+);
+const canChoose =
+  hasPerms("analytics:reward:view") || hasPerms("config:user:view");
+const users = ref<Array<{ id: number; nickName: string }>>([]);
+let generation = 0;
+async function findUsers(nickName = "") {
+  const id = ++generation;
+  try {
+    const res = await getRewardUserPage({ current: 1, size: 30, nickName });
+    if (id === generation)
+      users.value = (res.data?.records ?? []).map(({ id, nickName }) => ({
+        id,
+        nickName
+      }));
+  } catch {
+    if (id === generation) users.value = [];
+  }
+}
+function chooseUser(id?: number) {
+  void router.replace({
+    path: route.path,
+    query: { ...route.query, userId: id || undefined }
+  });
+}
 const { data, meta, loading, error, load } =
   useAnalyticsQuery<AnalyticsRewardOverview>(
-    () => getAnalyticsRewardOverview(),
+    () => getAnalyticsRewardOverview(userId.value),
     { errorLabel: "加载成绩分析数据失败" }
   );
 
+watch(userId, () => {
+  if (route.path !== "/analytics/reward/index") return;
+  data.value = null;
+  meta.value = null;
+  void load();
+});
 const scoreTrend = computed(() => data.value?.scoreTrend ?? []);
 const rankTrend = computed(() => data.value?.rankTrend ?? []);
 
@@ -100,9 +138,10 @@ const findings = computed<Finding[]>(() => {
     .filter(s => meanReachedTarget(s) === false)
     .sort((a, b) => (meanScoreRateGap(a) ?? 0) - (meanScoreRateGap(b) ?? 0));
   for (const s of behind.slice(0, 3)) {
-    const rawGapText = s.avgGap == null
-      ? ""
-      : `（平均 ${formatNumber(s.avgScore, 1)} 分，目标 ${formatNumber(s.avgTarget, 1)} 分）`;
+    const rawGapText =
+      s.avgGap == null
+        ? ""
+        : `（平均 ${formatNumber(s.avgScore, 1)} 分，目标 ${formatNumber(s.avgTarget, 1)} 分）`;
     list.push({
       level: "warning",
       module: "成绩",
@@ -299,6 +338,43 @@ const rankOption = computed(() => {
       :loading="loading"
       @refresh="load"
     />
+    <div class="flex flex-wrap gap-3 items-center">
+      <el-select
+        v-if="canChoose"
+        :model-value="userId"
+        clearable
+        filterable
+        remote
+        :remote-method="findUsers"
+        placeholder="全部用户 · 输入昵称查找"
+        aria-label="筛选奖励用户"
+        style="width: 260px"
+        @visible-change="open => open && findUsers()"
+        @change="chooseUser"
+      >
+        <el-option
+          v-for="user in users"
+          :key="user.id"
+          :label="(user.nickName || '未命名用户') + ' · ID ' + user.id"
+          :value="user.id"
+        />
+      </el-select>
+      <span v-if="userId">奖励用户 #{{ userId }}</span>
+      <el-button
+        v-if="userId && hasPerms('config:user:view')"
+        link
+        type="primary"
+        @click="router.push({ path: '/config/user', query: { id: userId } })"
+        >查看用户</el-button
+      >
+      <el-button
+        v-if="route.query.userId !== undefined"
+        link
+        type="primary"
+        @click="chooseUser()"
+        >全部用户</el-button
+      >
+    </div>
     <StatsMetaLine :meta="meta" />
     <AnalyticsState
       :loading="loading"
@@ -448,7 +524,11 @@ const rankOption = computed(() => {
                 width="80"
                 align="right"
               />
-              <el-table-column label="得分率差（百分点）" width="150" align="right">
+              <el-table-column
+                label="得分率差（百分点）"
+                width="150"
+                align="right"
+              >
                 <template #default="{ row }">
                   <span :class="gapClass(row)">{{ gapLabel(row) }}</span>
                 </template>
@@ -475,8 +555,21 @@ const rankOption = computed(() => {
         <DataTable :data="data.examResults" empty-text="还没有考试记录">
           <el-table-column prop="examName" label="考试名称" min-width="200" />
           <el-table-column prop="examDate" label="日期" width="120" />
-          <el-table-column prop="stage" label="学段" width="100" />
-          <el-table-column prop="rewardStatus" label="奖励状态" width="120" />
+          <el-table-column label="学段" width="100"
+            ><template #default="{ row }">{{
+              stageLabel(row.stage)
+            }}</template></el-table-column
+          >
+          <el-table-column label="奖励状态" width="120"
+            ><template #default="{ row }">{{
+              rewardLabel(row.rewardStatus)
+            }}</template></el-table-column
+          >
+          <el-table-column label="确认奖励" width="115"
+            ><template #default="{ row }">{{
+              row.totalReward ?? "—"
+            }}</template></el-table-column
+          >
         </DataTable>
       </Chapter>
     </template>

@@ -1,3 +1,4 @@
+import { passwordRule, passwordHint } from "@/utils/managedPassword";
 import { RA_DIALOG_WIDTH } from "@/constants";
 import dayjs from "dayjs";
 import editForm from "../form.vue";
@@ -37,6 +38,7 @@ export function useRewardUser() {
   const {
     form,
     loading,
+    loadError,
     dataList,
     pagination,
     onSearch,
@@ -47,8 +49,10 @@ export function useRewardUser() {
     handleSelectionChange
   } = useCrudTable({
     searchApi: getRewardUserPage,
+    queryKeys: ["id", "nickName", "status"],
     deleteApi: deleteRewardUser,
     defaultForm: {
+      id: "",
       nickName: "",
       avatar: "",
       phone: "",
@@ -62,6 +66,7 @@ export function useRewardUser() {
 
   const searchFields = computed<SearchField[]>(() => [
     { prop: "nickName", label: "昵称", type: "input" },
+    { prop: "id", label: "用户 ID", type: "input" },
     { prop: "birthday", label: "生日", type: "date" },
     {
       prop: "status",
@@ -173,7 +178,7 @@ export function useRewardUser() {
       formatter: ({ createdTime }) =>
         createdTime ? dayjs(createdTime).format("YYYY-MM-DD HH:mm:ss") : "-"
     },
-    { label: "操作", fixed: "right", width: 180, slot: "operation" }
+    { label: "操作", fixed: "right", width: 224, slot: "operation" }
   ];
 
   const buttonClass = [
@@ -185,12 +190,13 @@ export function useRewardUser() {
   ];
 
   const { open } = useCrudDialog<FormItemProps>({
-    title: "用户",
+    title: "奖励用户",
     formComponent: editForm,
     width: RA_DIALOG_WIDTH.md,
     defaultForm: row => ({
       id: row?.id ?? "",
       nickName: row?.nickName ?? "",
+      ...(row?.id ? {} : { password: "" }),
       avatar: row?.avatar ?? "",
       phone: row?.phone ?? "",
       birthday: row?.birthday ?? "",
@@ -239,18 +245,13 @@ export function useRewardUser() {
       contentRenderer: () => (
         <>
           <ElForm ref={ruleFormRef} model={pwdForm}>
-            <ElFormItem
-              prop="newPwd"
-              rules={[
-                { required: true, message: "请输入新密码", trigger: "blur" }
-              ]}
-            >
+            <ElFormItem prop="newPwd" rules={[passwordRule]}>
               <ElInput
                 clearable
                 show-password
                 type="password"
                 v-model={pwdForm.newPwd}
-                placeholder="请输入新密码"
+                placeholder={passwordHint}
               />
             </ElFormItem>
           </ElForm>
@@ -375,6 +376,7 @@ export function useRewardUser() {
   return {
     form,
     loading,
+    loadError,
     columns,
     dataList,
     pagination,

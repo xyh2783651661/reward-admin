@@ -504,6 +504,16 @@ watch(
   <div class="main">
     <!-- ==================== 列表视图 ==================== -->
     <template v-if="view === 'list'">
+      <el-tag
+        v-if="form.createdThrough"
+        closable
+        @close="
+          form.createdThrough = undefined;
+          handleStatusChange();
+        "
+        >创建时间从当日零时至
+        {{ form.createdThrough.replace("T", " ") }}</el-tag
+      >
       <ReSearchBar
         v-model="form"
         :fields="searchFields"

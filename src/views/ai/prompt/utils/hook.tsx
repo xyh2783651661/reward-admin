@@ -37,6 +37,7 @@ export function useAiPrompt() {
     handleCurrentChange
   } = useCrudTable({
     searchApi: getAiPromptPage,
+    queryKeys: ["keyword", "category"],
     deleteApi: deleteAiPrompt,
     defaultForm: {
       code: "",

@@ -1,4 +1,5 @@
 export interface CacheKeyItem {
+  protectedKey?: boolean;
   key: string;
   ttl: number;
   type: string;

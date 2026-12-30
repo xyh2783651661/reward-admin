@@ -1,3 +1,4 @@
+import { dayWindow } from "@/utils/dayWindow";
 import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
 import { copyTextToClipboard } from "@pureadmin/utils";
@@ -115,16 +116,10 @@ function buildRequest(form: Record<string, any>): AiCallRecordPageReq {
 }
 
 // 分析页按自然日下钻，列表统一用 requestTime，同步后清空筛选不会再带回原日期。
-function normalizeCallQuery({ startDate, endDate, ...query }: LocationQuery) {
-  if (
-    !query.requestTime &&
-    typeof startDate === "string" &&
-    startDate &&
-    typeof endDate === "string" &&
-    endDate
-  ) {
-    query.requestTime = [startDate + " 00:00:00", endDate + " 23:59:59"];
-  }
+function normalizeCallQuery(input: LocationQuery) {
+  const { startDate, endDate, through, ...query } = input;
+  const range = dayWindow({ startDate, endDate, through });
+  if (!query.requestTime && range.length) query.requestTime = range;
   return query;
 }
 

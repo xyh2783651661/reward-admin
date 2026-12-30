@@ -56,6 +56,9 @@ function clearFilters() {
 
 <template>
   <div class="main">
+    <p class="text-sm text-[var(--el-text-color-secondary)] mb-2">
+      模型能力用于选择与路由。发现向量模型标记为对话等差异时，先核对供应商文档，再使用「修正能力」。
+    </p>
     <ReSearchBar
       v-model="form"
       :fields="searchFields"

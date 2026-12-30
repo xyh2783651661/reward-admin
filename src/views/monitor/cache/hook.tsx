@@ -1,3 +1,5 @@
+import { ElMessageBox } from "element-plus";
+import { resultData, getErrorMessage } from "@/utils/error";
 import { RA_DIALOG_WIDTH } from "@/constants";
 import Detail from "./detail.vue";
 import { message } from "@/utils/message";
@@ -35,6 +37,7 @@ export function useCache(tableRef: Ref) {
       label: "勾选列",
       type: "selection",
       fixed: "left",
+      selectable: (row: CacheKeyItem) => !row.protectedKey,
       reserveSelection: true
     },
     { label: "缓存 Key", prop: "key", minWidth: 300 },
@@ -82,43 +85,83 @@ export function useCache(tableRef: Ref) {
     tableRef.value.getTableRef().clearSelection();
   }
 
+  const busy = ref(false);
+  async function guarded(action: () => Promise<void>) {
+    if (busy.value) return;
+    busy.value = true;
+    try {
+      await action();
+    } catch (e) {
+      message(getErrorMessage(e, "缓存操作失败，请刷新状态后重试"), {
+        type: "error"
+      });
+    } finally {
+      busy.value = false;
+    }
+  }
   function onViewValue(row: CacheKeyItem) {
-    getCacheValue(row.key).then(res => {
+    if (row.protectedKey) return;
+    return guarded(async () => {
+      const data = resultData(await getCacheValue(row.key));
       addDialog({
-        title: `缓存值 — ${row.key}`,
+        title: "缓存预览 · " + row.key,
         width: RA_DIALOG_WIDTH.lg,
         hideFooter: true,
         contentRenderer: () => Detail,
-        props: { data: res.data, cacheKey: row.key }
+        props: { data, cacheKey: row.key }
       });
     });
   }
-
   function onDeleteKey(row: CacheKeyItem) {
-    deleteCacheKey(row.key).then(r => {
-      if (r.code === 200) {
-        message("已删除缓存", { type: "success" });
-        onSearch();
-      }
+    if (row.protectedKey) return;
+    return guarded(async () => {
+      resultData(await deleteCacheKey(row.key));
+      message("已删除缓存", { type: "success" });
+      await onSearch();
     });
   }
-
   function onbatchDel() {
-    const curSelected = tableRef.value.getTableRef().getSelectionRows();
-    const keys = curSelected.map((r: CacheKeyItem) => r.key);
-    Promise.all(keys.map((k: string) => deleteCacheKey(k))).then(() => {
-      message(`已删除 ${keys.length} 条缓存`, { type: "success" });
-      tableRef.value.getTableRef().clearSelection();
-      onSearch();
+    return guarded(async () => {
+      const rows: CacheKeyItem[] = tableRef.value
+        .getTableRef()
+        .getSelectionRows();
+      const keys = rows.filter(r => !r.protectedKey);
+      let failed = 0;
+      for (const r of keys) {
+        try {
+          resultData(await deleteCacheKey(r.key));
+        } catch {
+          failed++;
+        }
+      }
+      message(
+        "已删除 " + (keys.length - failed) + " 条，失败 " + failed + " 条",
+        { type: failed ? "warning" : "success" }
+      );
+      onSelectionCancel();
+      await onSearch();
     });
   }
-
   function onClearAll() {
-    clearAllCache().then(r => {
-      if (r.code === 200) {
-        message("已清空所有缓存", { type: "success" });
-        onSearch();
-      }
+    return guarded(async () => {
+      const confirmed = await ElMessageBox.confirm(
+        "此操作会清空整个缓存实例，可能使在线用户退出并影响正在执行的任务。无法撤销。",
+        "确认清空全部缓存？",
+        {
+          type: "warning",
+          confirmButtonText: "确认清空",
+          cancelButtonText: "取消",
+          closeOnClickModal: false
+        }
+      ).then(
+        () => true,
+        () => false
+      );
+      if (!confirmed) return;
+      resultData(await clearAllCache());
+      message("已清空所有缓存", { type: "success" });
+      onSelectionCancel();
+      await onSearch();
     });
   }
 
@@ -129,12 +172,17 @@ export function useCache(tableRef: Ref) {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getCacheKeys(toRaw(form));
+      const data = resultData(await getCacheKeys(toRaw(form)));
       if (searchId !== latestSearchId) return;
       dataList.value = data.records;
       pagination.total = data.total;
       pagination.pageSize = data.size;
       pagination.currentPage = data.current;
+    } catch (e) {
+      if (searchId !== latestSearchId) return;
+      dataList.value = [];
+      pagination.total = 0;
+      message(getErrorMessage(e, "缓存列表加载失败"), { type: "error" });
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }

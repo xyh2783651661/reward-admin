@@ -1,3 +1,4 @@
+import { dayWindow } from "@/utils/dayWindow";
 import { usePageSize } from "@/hooks/usePageSize";
 import { getErrorMessage, resultData } from "@/utils/error";
 import dayjs from "dayjs";
@@ -172,15 +173,7 @@ export function useOperationLog(_tableRef?: Ref) {
   const pagePath = route.path;
   const execution = () =>
     typeof route.query.executionId === "string" ? route.query.executionId : "";
-  function queryRange() {
-    const { startDate, endDate } = route.query;
-    return typeof startDate === "string" &&
-      typeof endDate === "string" &&
-      startDate &&
-      endDate
-      ? [startDate + " 00:00:00", endDate + " 23:59:59"]
-      : [];
-  }
+  const queryRange = () => dayWindow(route.query);
   const { initialSize, saveSize } = usePageSize(10);
   function sourceFilters(): Pick<
     TaskLogPageReq,
@@ -463,7 +456,10 @@ export function useOperationLog(_tableRef?: Ref) {
       type: "select",
       width: "sm",
       placeholder: "全部状态",
-      options: TASK_LOG_STATUS_OPTIONS
+      options: [
+        { value: "EXECUTED", label: "已执行（不含跳过）" },
+        ...TASK_LOG_STATUS_OPTIONS
+      ]
     },
     {
       prop: "triggerType",
@@ -475,6 +471,7 @@ export function useOperationLog(_tableRef?: Ref) {
     },
     {
       prop: "timeRange",
+      valueFormat: "YYYY-MM-DD HH:mm:ss",
       label: "时间范围",
       type: "datetimerange",
       shortcuts: true

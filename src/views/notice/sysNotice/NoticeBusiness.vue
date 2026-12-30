@@ -30,6 +30,9 @@ async function open() {
     <el-button v-if="target" type="primary" link @click="open">{{
       target.label
     }}</el-button>
+    <span v-if="!target && businessTarget(row)?.name === 'PublishPlatform'"
+      >请联系发布平台管理员，在 YouTube worker 更新授权并复核时间。</span
+    >
   </div>
 </template>
 <style scoped>

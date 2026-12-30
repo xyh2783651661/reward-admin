@@ -1,3 +1,5 @@
+import { resultData } from "@/utils/error";
+import { useListQuerySync } from "@/hooks/useListQuerySync";
 import { message } from "@/utils/message";
 import { getErrorMessage } from "@/utils/error";
 
@@ -25,6 +27,7 @@ export interface CrudTableConfig<TForm extends Record<string, any>> {
   searchApi: (params: any) => Promise<PageResult>;
   deleteApi: (id: number | string, row?: any) => Promise<ApiResult>;
   defaultForm: TForm;
+  queryKeys?: string[];
   deleteMessage?: (row: any) => string;
   onDeleteSuccess?: (row: any) => void;
 }
@@ -42,6 +45,7 @@ export function useCrudTable<TForm extends Record<string, any>>(
 
   const dataList = ref<any[]>([]);
   const loading = ref(true);
+  const loadError = ref("");
   const pagination = reactive<PaginationProps>({
     total: 0,
     currentPage: 1,
@@ -52,13 +56,23 @@ export function useCrudTable<TForm extends Record<string, any>>(
 
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
   let latestSearchId = 0;
+  const query = config.queryKeys?.length
+    ? useListQuerySync(form as Record<string, unknown>, {
+        keys: [...config.queryKeys, "current", "size"],
+        numberKeys: config.queryKeys.filter(key => key === "userId"),
+        onExternalChange: onSearch
+      })
+    : undefined;
 
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await config.searchApi(toRaw(form));
+      query?.syncToUrl();
+      const data = resultData(await config.searchApi({ ...toRaw(form) }));
+      if (!Array.isArray(data?.records)) throw new Error("列表数据不完整");
       if (searchId !== latestSearchId) return;
+      loadError.value = "";
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? 10;
@@ -67,7 +81,8 @@ export function useCrudTable<TForm extends Record<string, any>>(
       if (searchId !== latestSearchId) return;
       dataList.value = [];
       pagination.total = 0;
-      message(getErrorMessage(error, "加载数据失败"), { type: "error" });
+      loadError.value = getErrorMessage(error, "加载数据失败");
+      message(loadError.value, { type: "error" });
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }
@@ -76,6 +91,7 @@ export function useCrudTable<TForm extends Record<string, any>>(
   function resetForm(formEl: any) {
     if (!formEl) return;
     formEl.resetFields();
+    Object.assign(form, config.defaultForm);
     form.current = 1;
     onSearch();
   }
@@ -128,6 +144,7 @@ export function useCrudTable<TForm extends Record<string, any>>(
   return {
     form,
     loading,
+    loadError,
     dataList,
     pagination,
     onSearch,

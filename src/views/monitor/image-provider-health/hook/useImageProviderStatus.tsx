@@ -1,3 +1,4 @@
+import { healthMatches } from "../../provider-health-shared/health";
 import {
   allProviders,
   applyBatch,
@@ -38,7 +39,12 @@ export interface ImageProviderCardItem extends ImageProviderHealthItem {
 }
 
 /** 状态过滤器：all 全部 / abnormal 异常(WARN+DOWN) / 单一状态 */
-export type StatusFilter = "all" | "abnormal" | HealthStatus;
+export type StatusFilter =
+  | "all"
+  | "abnormal"
+  | "DISABLED"
+  | "UNKNOWN"
+  | HealthStatus;
 
 const STATUS_SEVERITY: Record<string, number> = {
   DOWN: 0,
@@ -97,11 +103,7 @@ export function useImageProviderStatus() {
   /** 异常优先排序 + 状态过滤后的卡片列表 */
   const filteredList = computed(() => {
     let list = dataList.value;
-    if (statusFilter.value === "abnormal") {
-      list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
-    } else if (statusFilter.value !== "all") {
-      list = list.filter(i => i.status === statusFilter.value);
-    }
+    list = list.filter(item => healthMatches(item, statusFilter.value));
     const kw = keyword.value.trim().toLowerCase();
     if (kw) {
       list = list.filter(i => i.provider.toLowerCase().includes(kw));

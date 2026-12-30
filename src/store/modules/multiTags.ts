@@ -1,3 +1,4 @@
+import { limitTabs } from "@/router/domains";
 import { defineStore } from "pinia";
 import {
   type multiType,
@@ -5,7 +6,6 @@ import {
   store,
   isUrl,
   isEqual,
-  isNumber,
   isBoolean,
   getConfig,
   routerArrays,
@@ -17,18 +17,21 @@ import { usePermissionStoreHook } from "./permission";
 export const useMultiTagsStore = defineStore("pure-multiTags", {
   state: () => ({
     // 存储标签页信息（路由信息）
-    multiTags: storageLocal().getItem<StorageConfigs>(
-      `${responsiveStorageNameSpace()}configure`
-    )?.multiTagsCache
-      ? storageLocal().getItem<StorageConfigs>(
-          `${responsiveStorageNameSpace()}tags`
-        )
-      : ([
-          ...routerArrays,
-          ...usePermissionStoreHook().flatteningRoutes.filter(
-            v => v?.meta?.fixedTag
+    multiTags: limitTabs(
+      storageLocal().getItem<StorageConfigs>(
+        `${responsiveStorageNameSpace()}configure`
+      )?.multiTagsCache
+        ? storageLocal().getItem<StorageConfigs>(
+            `${responsiveStorageNameSpace()}tags`
           )
-        ] as any),
+        : ([
+            ...routerArrays,
+            ...usePermissionStoreHook().flatteningRoutes.filter(
+              v => v?.meta?.fixedTag
+            )
+          ] as any),
+      getConfig()?.MaxTagsLevel
+    ) as any[],
     multiTagsCache: storageLocal().getItem<StorageConfigs>(
       `${responsiveStorageNameSpace()}configure`
     )?.multiTagsCache
@@ -57,14 +60,15 @@ export const useMultiTagsStore = defineStore("pure-multiTags", {
           multiTags
         );
     },
-    handleTags<T>(
+    handleTags(
       mode: string,
-      value?: T | multiType,
+      value?: any[] | string | multiType,
       position?: positionType
-    ): T {
+    ) {
       switch (mode) {
         case "equal":
-          this.multiTags = value;
+          if (!Array.isArray(value)) return;
+          this.multiTags = limitTabs(value, getConfig()?.MaxTagsLevel);
           this.tagsCache(this.multiTags);
           break;
         case "push":
@@ -105,15 +109,10 @@ export const useMultiTagsStore = defineStore("pure-multiTags", {
               }
             }
             this.multiTags.push(value);
+            const kept = limitTabs(this.multiTags, getConfig()?.MaxTagsLevel);
+            if (kept.length !== this.multiTags.length)
+              this.multiTags.splice(0, this.multiTags.length, ...kept);
             this.tagsCache(this.multiTags);
-            if (
-              getConfig()?.MaxTagsLevel &&
-              isNumber(getConfig().MaxTagsLevel)
-            ) {
-              if (this.multiTags.length > getConfig().MaxTagsLevel) {
-                this.multiTags.splice(1, 1);
-              }
-            }
           }
           break;
         case "splice":

@@ -1,3 +1,5 @@
+import { resultData } from "@/utils/error";
+import { dayWindow } from "@/utils/dayWindow";
 import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
 import { message } from "@/utils/message";
@@ -29,7 +31,7 @@ export function useMailLog() {
     messageId: "",
     priority: "" as number | "",
     provider: "",
-    createdTimeRange: [] as string[],
+    createdTimeRange: dayWindow(route.query),
     requestTime: [] as string[],
     current: 1,
     size: 10
@@ -246,35 +248,36 @@ export function useMailLog() {
   }
 
   function handleSizeChange(val: number) {
-    console.log(`${val} items per page`);
     form.size = val;
     form.current = 1; // 切换 pageSize 时重置到第一页
     onSearch();
   }
 
   function handleCurrentChange(val: number) {
-    console.log(`current page: ${val}`);
     form.current = val;
     onSearch();
   }
 
   // 快速翻页 / 连续筛选时只采纳最后一次请求的结果，避免慢响应覆盖新结果
+  const loadError = ref("");
   let latestSearchId = 0;
 
   async function onSearch() {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getMailSendRecordsList<MailSendRecordItem>(
-        toRaw(form)
+      const data = resultData(
+        await getMailSendRecordsList<MailSendRecordItem>({ ...toRaw(form) })
       );
+      if (searchId === latestSearchId) loadError.value = "";
       if (searchId !== latestSearchId) return;
       dataList.value = data?.records ?? [];
       pagination.total = data?.total ?? 0;
       pagination.pageSize = data?.size ?? pagination.pageSize;
       pagination.currentPage = data?.current ?? pagination.currentPage;
-    } catch {
+    } catch (e) {
       if (searchId !== latestSearchId) return;
+      loadError.value = getErrorMessage(e, "读取邮件记录失败");
       dataList.value = [];
       pagination.total = 0;
     } finally {
@@ -285,6 +288,16 @@ export function useMailLog() {
   const resetForm = formEl => {
     if (!formEl) return;
     formEl.resetFields();
+    Object.assign(form, {
+      createdTimeRange: [],
+      requestTime: [],
+      status: "",
+      type: "",
+      subject: "",
+      mqStatus: "",
+      recipient: "",
+      messageId: ""
+    });
     form.current = 1;
     onSearch();
   };
@@ -380,6 +393,7 @@ export function useMailLog() {
   return {
     form,
     loading,
+    loadError,
     optionsLoading,
     options,
     columns,

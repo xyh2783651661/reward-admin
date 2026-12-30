@@ -30,6 +30,8 @@ export type { EditableRule } from "./ruleDraftDiff";
 
 export function useRuleVersion() {
   const visible = ref(false);
+  const ready = ref(false);
+  let draftRequest = 0;
   const loading = ref(false);
   const saving = ref(false);
   const simulating = ref(false);
@@ -132,14 +134,20 @@ export function useRuleVersion() {
   }
 
   async function loadDraft() {
+    const current = ++draftRequest;
+    ready.value = false;
     loading.value = true;
     try {
       const { data } = await getRewardRuleDraft();
-      if (data) applyDraft(data);
+      if (current !== draftRequest) return;
+      if (!data) throw new Error("未获得规则草稿");
+      applyDraft(data);
+      ready.value = true;
     } catch (error) {
+      if (current !== draftRequest) return;
       message(getErrorMessage(error, "加载规则草稿失败"), { type: "error" });
     } finally {
-      loading.value = false;
+      if (current === draftRequest) loading.value = false;
     }
   }
 
@@ -328,6 +336,7 @@ export function useRuleVersion() {
 
   return {
     visible,
+    ready,
     loading,
     saving,
     simulating,

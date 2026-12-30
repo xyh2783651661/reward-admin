@@ -45,7 +45,9 @@ const P95_WARN_MS = 1000;
 
 const router = useRouter();
 const range = useAnalyticsRange();
-const scope = computed(() => `近 ${range.value} 天`);
+const scope = computed(() =>
+  range.value === 1 ? "今日" : `近 ${range.value} 天`
+);
 
 const { data, meta, loading, error, load } =
   useAnalyticsQuery<AnalyticsAccessOverview>(

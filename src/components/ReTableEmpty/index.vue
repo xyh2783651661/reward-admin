@@ -3,8 +3,10 @@ withDefaults(
   defineProps<{
     error?: string;
     filtered?: boolean;
+    title?: string;
+    hint?: string;
   }>(),
-  { error: "", filtered: false }
+  { error: "", filtered: false, title: "暂无数据", hint: "" }
 );
 
 const emit = defineEmits<{
@@ -30,7 +32,8 @@ const emit = defineEmits<{
       <el-button size="small" @click="emit('reset')">清除筛选</el-button>
     </template>
     <template v-else>
-      <p class="re-table-empty__title">暂无数据</p>
+      <p class="re-table-empty__title">{{ title }}</p>
+      <p v-if="hint" class="re-table-empty__desc">{{ hint }}</p>
     </template>
   </div>
 </template>

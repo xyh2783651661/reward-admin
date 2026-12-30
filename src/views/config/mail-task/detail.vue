@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { ReSelect } from "@/components/ReSelect";
 import { ref, reactive, computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
@@ -384,6 +385,19 @@ onMounted(refresh);
         ><el-button link @click="loadRecipients">重试</el-button></el-alert
       >
       <el-table v-else v-loading="recipientLoading" :data="recipients">
+        <template #empty
+          ><ReTableEmpty
+            v-if="!recipientLoading"
+            title="尚无收件人明细"
+            hint="查看任务状态和收件范围，任务生成明细后再刷新。"
+            :filtered="filterStatus !== '' || !!name || !!email"
+            @reset="
+              name = '';
+              email = '';
+              filterStatus = '';
+              handleFilterChange();
+            "
+        /></template>
         <el-table-column label="姓名" prop="recipientName" min-width="100">
           <template #default="{ row }">
             {{ row.recipientName || "-" }}

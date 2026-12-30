@@ -61,7 +61,7 @@ panel:
   pureHiddenFooter: Hidden Footer
   pureMultiTagsCache: MultiTags Cache
 menus:
-  pureHome: Home
+  pureHome: Workbench
   pureLogin: Login
   pureAbnormal: Abnormal Page
   purePageNotFound: "404"

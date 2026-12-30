@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
+import UserHistory from "./UserHistory.vue";
 import { useRewardUser } from "./utils/hook";
 import { ref } from "vue";
 import { PureTableBar } from "@/components/RePureTableBar";
@@ -22,6 +24,7 @@ const tableRef = ref();
 const {
   form,
   loading,
+  loadError,
   columns,
   dataList,
   pagination,
@@ -39,6 +42,11 @@ const {
   handleSelectionChange
 } = useRewardUser();
 
+const selected = ref<{
+  id: number;
+  nickName: string;
+  registerSource?: string;
+}>();
 function handleSearch() {
   form.current = 1;
   onSearch();
@@ -47,6 +55,12 @@ function handleSearch() {
 
 <template>
   <div class="main">
+    <UserHistory
+      v-if="selected"
+      :key="selected.id"
+      :user="selected"
+      @close="selected = undefined"
+    />
     <ReSearchBar
       v-model="form"
       :fields="searchFields"
@@ -93,7 +107,26 @@ function handleSearch() {
           @page-size-change="handleSizeChange"
           @page-current-change="handleCurrentChange"
         >
+          <template #empty>
+            <ReTableEmpty
+              v-if="!loading"
+              :error="loadError"
+              :filtered="!!(form.id || form.nickName || form.status !== '')"
+              title="暂无奖励用户"
+              hint="可核对注册来源，或联系管理员确认账号是否已创建。"
+              @retry="onSearch"
+              @reset="
+                form.id = '';
+                form.nickName = '';
+                form.status = '';
+                handleSearch();
+              "
+            />
+          </template>
           <template #operation="{ row }">
+            <el-button link type="primary" @click="selected = row"
+              >详情</el-button
+            >
             <el-button
               v-perms="'config:user:edit'"
               class="reset-margin"
@@ -147,6 +180,7 @@ function handleSearch() {
                   </el-dropdown-item>
                   <el-dropdown-item>
                     <el-button
+                      v-perms="'config:user:edit'"
                       :class="buttonClass"
                       link
                       type="primary"

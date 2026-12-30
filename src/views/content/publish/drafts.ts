@@ -38,14 +38,17 @@ export function review(
   const issues: string[] = [];
   if (!generated) issues.push("未生成");
   if (dirty) issues.push("有未保存的修改");
-  if (p.titleMax > 0 && Array.from(d.title).length > p.titleMax)
+  if (!d.title.trim()) issues.push("标题为空");
+  if (p.titleMax > 0 && Array.from(d.title.trim()).length > p.titleMax)
     issues.push("标题过长");
   const n = Array.from(d.content.trim()).length;
   if (!n || n < p.contentMin || (p.contentMax > 0 && n > p.contentMax))
     issues.push("正文字数不符合要求");
   const tags = parseTags(d.tags);
-  if (tags.length < p.tagMin || tags.length > p.tagMax)
+  if (tags.length < p.tagMin || (p.tagMax > 0 && tags.length > p.tagMax))
     issues.push("标签数不符合要求");
+  if (tags.some(tag => Array.from(tag).length > 12))
+    issues.push("单个标签超过 12 字，生成时会截断");
   if (new Set(tags).size !== tags.length) issues.push("标签重复");
   return issues;
 }

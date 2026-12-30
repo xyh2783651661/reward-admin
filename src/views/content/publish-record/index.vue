@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RA_DRAWER_WIDTH } from "@/constants";
+import { needsAuthorization, failureSummary } from "./failure";
 import { onMounted, onActivated, nextTick, ref, watch } from "vue";
 import AttemptHistory from "./AttemptHistory.vue";
 import FailureSummary from "./FailureSummary.vue";
@@ -45,6 +47,7 @@ const {
   packageFilterLabel,
   clearPackageFilter,
   openPackage,
+  resolveFailure,
   openPlatform,
   loadPlatforms,
   applyRouteQuery,
@@ -65,7 +68,7 @@ const {
 async function copyDetail() {
   if (!detail.value?.message) return;
   try {
-    await navigator.clipboard.writeText(detail.value.message);
+    await navigator.clipboard.writeText(failureSummary(detail.value));
     message("失败原因已复制", { type: "success" });
   } catch {
     message("复制失败，请选中原因文本手动复制", { type: "warning" });
@@ -216,7 +219,7 @@ watch(
     <el-drawer
       v-model="detailVisible"
       title="发布记录详情"
-      size="min(560px,100%)"
+      :size="RA_DRAWER_WIDTH.detail"
     >
       <div v-loading="detailLoading">
         <el-alert
@@ -320,17 +323,24 @@ watch(
             @open="openDetail"
           />
 
-          <!-- 失败原文：CLI 输出常带多行堆栈，列表里截断，这里给完整且等宽排版 -->
+          <!-- 仅展示与复制安全摘要 -->
           <div v-if="detail.status !== 'success'" class="reason-block">
             <div class="reason-header">
               <span>失败原因</span>
+              <el-button
+                v-if="needsAuthorization(detail) || detail.packageId"
+                type="primary"
+                link
+                @click="resolveFailure(detail)"
+                >{{
+                  needsAuthorization(detail) ? "核对授权" : "检查内容包"
+                }}</el-button
+              >
               <el-button link type="primary" size="small" @click="copyDetail">
                 复制
               </el-button>
             </div>
-            <pre class="reason-text">{{
-              detail.message || "（客户端未上报原因）"
-            }}</pre>
+            <pre class="reason-text">{{ failureSummary(detail) }}</pre>
           </div>
         </template>
       </div>

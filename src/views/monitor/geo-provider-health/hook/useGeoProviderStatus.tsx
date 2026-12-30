@@ -1,3 +1,4 @@
+import { healthMatches } from "../../provider-health-shared/health";
 import {
   allProviders,
   applyBatch,
@@ -41,6 +42,8 @@ export interface ProviderCardItem extends GeoProviderHealthItem {
 export type StatusFilter =
   | "all"
   | "abnormal"
+  | "DISABLED"
+  | "UNKNOWN"
   | "UP"
   | "WARN"
   | "DOWN"
@@ -115,11 +118,7 @@ export function useGeoProviderStatus() {
 
   const filteredList = computed(() => {
     let list = dataList.value;
-    if (statusFilter.value === "abnormal") {
-      list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
-    } else if (statusFilter.value !== "all") {
-      list = list.filter(i => i.status === statusFilter.value);
-    }
+    list = list.filter(item => healthMatches(item, statusFilter.value));
     const kw = keyword.value.trim().toLowerCase();
     if (kw) {
       list = list.filter(i =>

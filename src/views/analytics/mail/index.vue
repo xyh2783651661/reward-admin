@@ -43,12 +43,15 @@ const REASON_CONCENTRATION = 50;
 const router = useRouter();
 const range = useAnalyticsRange(90);
 const rangeOptions = [
+  { label: "今日", value: 1 },
   { label: "近 7 天", value: 7 },
   { label: "近 30 天", value: 30 },
   { label: "近 90 天", value: 90 },
   { label: "近 180 天", value: 180 }
 ];
-const scope = computed(() => `近 ${range.value} 天`);
+const scope = computed(() =>
+  range.value === 1 ? "今日" : `近 ${range.value} 天`
+);
 
 const { data, meta, loading, error, load } =
   useAnalyticsQuery<AnalyticsMailOverview>(
@@ -70,7 +73,14 @@ const lead = computed(() => ({
 }));
 
 function goFailRecords() {
-  router.push({ path: "/log/mail", query: { status: "2" } });
+  router.push({
+    path: "/log/mail",
+    query: {
+      status: "2",
+      startDate: meta.value?.startDate,
+      endDate: meta.value?.endDate
+    }
+  });
 }
 
 const findingRules = `失败率 > ${FAIL_RATE_WARN}%（> ${FAIL_RATE_CRITICAL}% 为严重）；单一失败原因占全部失败 ≥ ${REASON_CONCENTRATION}%`;

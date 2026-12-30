@@ -700,10 +700,14 @@ type ExamTrendFilters = {
   recentN?: number;
 };
 
-export function getAnalyticsRewardOverview() {
+export function getAnalyticsRewardOverview(userId?: number) {
+  if (userId !== undefined && (!Number.isSafeInteger(userId) || userId <= 0))
+    throw new Error("奖励用户 ID 无效");
   return http.request<ApiResult<AnalyticsResult<AnalyticsRewardOverview>>>(
     "get",
-    "/api/analytics/reward/overview"
+    userId === undefined
+      ? "/api/analytics/reward/overview"
+      : `/api/analytics/reward/users/${userId}/overview`
   );
 }
 

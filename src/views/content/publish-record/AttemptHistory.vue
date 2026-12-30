@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { failureSummary } from "./failure";
 import { ref, onMounted } from "vue";
 import dayjs from "dayjs";
 import { getPublishRecordPage, type PublishRecord } from "@/api/publish-record";
@@ -104,7 +105,7 @@ onMounted(() => load());
           </p>
           <p v-if="item.status === 'failed'" class="reason">
             {{ item.errorTypeLabel || item.errorType || "未分类" }}
-            {{ item.message }}
+            {{ failureSummary(item) }}
           </p>
         </li>
       </ol>

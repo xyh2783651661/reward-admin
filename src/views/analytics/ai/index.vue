@@ -51,7 +51,9 @@ defineOptions({ name: "AnalyticsAi" });
 
 const router = useRouter();
 const range = useAnalyticsRange();
-const scope = computed(() => `近 ${range.value} 天`);
+const scope = computed(() =>
+  range.value === 1 ? "今日" : `近 ${range.value} 天`
+);
 
 const { data, meta, loading, error, load } =
   useAnalyticsQuery<AnalyticsAiOverview>(days => getAnalyticsAiOverview(days), {
@@ -126,6 +128,21 @@ const multiCurrency = computed(
 );
 
 const costs = computed(() => data.value?.modelCostStats ?? []);
+const pricingCoverage = computed(() => {
+  const totals = costs.value.reduce(
+    (t, row) => {
+      const tokens =
+        Number(row.promptTokens ?? 0) + Number(row.responseTokens ?? 0);
+      t.all += tokens;
+      if (row.priced) t.priced += tokens;
+      return t;
+    },
+    { all: 0, priced: 0 }
+  );
+  return totals.all
+    ? ((100 * totals.priced) / totals.all).toFixed(1) + "%"
+    : "暂无用量";
+});
 const unpricedCount = computed(
   () =>
     data.value?.modelCostStats?.filter(r => !r.priced).length ??
@@ -957,6 +974,22 @@ const lead = computed(() => {
                       : "暂无已计价调用"
                 }}
               </p>
+            </div>
+            <div>
+              <dt>计价覆盖率</dt>
+              <dd>{{ pricingCoverage }}</dd>
+              <p>
+                按输入与输出 Token 加权。已配置的零价计入覆盖，缺价不折算金额。
+              </p>
+              <el-button
+                v-if="
+                  router.getRoutes().some(r => r.path === '/ai/model-price')
+                "
+                type="primary"
+                link
+                @click="router.push('/ai/model-price')"
+                >核对模型单价</el-button
+              >
             </div>
             <div>
               <dt>未定价组合</dt>

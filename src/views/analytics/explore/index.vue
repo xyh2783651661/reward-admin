@@ -839,7 +839,10 @@ const questionText = computed(() =>
         <template v-if="data && dim && metric">
           <header class="stage__head">
             <div>
-              <span class="stage__eyebrow">当前分析 · 近 {{ range }} 天</span>
+              <span class="stage__eyebrow"
+                >当前分析 ·
+                {{ range === 1 ? "今日" : "近 " + range + " 天" }}</span
+              >
               <h2>{{ questionText }}</h2>
             </div>
             <el-button
@@ -900,7 +903,7 @@ const questionText = computed(() =>
             维度与指标均来自现有分析接口返回的字段，筛选、排序与对比都在前端完成。以下能力需要后端新增接口后才能提供：
           </p>
           <ul>
-            <li>自定义起止日期（目前只支持近 7 / 30 / 90 天）</li>
+            <li>自定义起止日期（目前支持今日及近 7 / 30 / 90 天）</li>
             <li>按小时等更细的时间粒度</li>
             <li>跨模块联合分析，例如按供应商关联 AI 调用与任务失败</li>
             <li>任意维度的组合分组与下钻，例如模型 × 业务类型</li>

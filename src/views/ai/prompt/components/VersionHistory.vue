@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { onMounted, ref } from "vue";
 import dayjs from "dayjs";
 import { ElMessageBox } from "element-plus";
@@ -21,7 +22,8 @@ const props = defineProps<{
   onReverted?: () => void;
 }>();
 
-const loading = ref(false);
+const loading = ref(true);
+const loadError = ref("");
 const rolling = ref(false);
 const versions = ref<AiPromptVersion[]>([]);
 
@@ -40,11 +42,13 @@ function formatTime(t?: string | null) {
 
 async function load() {
   loading.value = true;
+  loadError.value = "";
   try {
     const { data } = await getAiPromptVersions(props.record.id);
     versions.value = data ?? [];
   } catch (e) {
-    message(getErrorMessage(e, "加载版本历史失败"), { type: "error" });
+    versions.value = [];
+    loadError.value = getErrorMessage(e, "加载版本历史失败");
   } finally {
     loading.value = false;
   }
@@ -154,7 +158,13 @@ onMounted(load);
         </template>
       </el-table-column>
       <template #empty>
-        <el-empty description="暂无历史版本" :image-size="80" />
+        <ReTableEmpty
+          v-if="!loading"
+          title="暂无历史版本"
+          hint="这里展示保存过的版本。可返回提示词详情查看当前正文。"
+          :error="loadError"
+          @retry="load"
+        />
       </template>
     </el-table>
   </div>

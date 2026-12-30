@@ -17,6 +17,7 @@ withDefaults(
     description: "",
     range: undefined,
     rangeOptions: () => [
+      { label: "今日", value: 1 },
       { label: "近 7 天", value: 7 },
       { label: "近 30 天", value: 30 },
       { label: "近 90 天", value: 90 }

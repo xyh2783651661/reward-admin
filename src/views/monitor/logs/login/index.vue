@@ -14,6 +14,7 @@ defineOptions({
 const {
   form,
   loading,
+  loadError,
   columns,
   dataList,
   pagination,
@@ -43,6 +44,22 @@ function handleSearch() {
       @reset="resetForm"
     />
 
+    <el-alert
+      v-if="loadError && !loading"
+      type="error"
+      :title="loadError"
+      :closable="false"
+      ><el-button @click="onSearch">重试</el-button></el-alert
+    >
+    <el-tag
+      v-if="form.createdTimeRange?.length"
+      closable
+      @close="
+        form.createdTimeRange = [];
+        handleSearch();
+      "
+      >创建时间 {{ form.createdTimeRange.join(" 至 ") }}</el-tag
+    >
     <PureTableBar title="邮件发送记录" :columns="columns" @refresh="onSearch">
       <template #buttons>
         <el-button

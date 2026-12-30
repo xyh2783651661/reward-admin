@@ -72,7 +72,7 @@ function clearFilters() {
 }
 
 function statusClass(item: ProviderCardItem) {
-  return `is-${(item.status || "unknown").toLowerCase()}`;
+  return `is-${(item.enabled ? item.status || "unknown" : "suspended").toLowerCase()}`;
 }
 
 function isSelected(provider: string, poolName?: string) {
@@ -88,7 +88,14 @@ onMounted(() => {
 
 <template>
   <div class="provider-board">
+    <el-skeleton
+      v-if="loading"
+      :rows="3"
+      animated
+      aria-label="正在获取健康状态"
+    />
     <HealthOverview
+      v-else-if="lastUpdated && dataList.length"
       v-model:keyword="keyword"
       v-model:auto-refresh="autoRefresh"
       :stats="statsOverview"
@@ -226,17 +233,19 @@ onMounted(() => {
           <el-tag
             class="provider-card__status"
             :type="
-              item.status === 'UP'
-                ? 'success'
-                : item.status === 'WARN'
-                  ? 'warning'
-                  : item.status === 'DOWN'
-                    ? 'danger'
-                    : 'info'
+              !item.enabled
+                ? 'info'
+                : item.status === 'UP'
+                  ? 'success'
+                  : item.status === 'WARN'
+                    ? 'warning'
+                    : item.status === 'DOWN'
+                      ? 'danger'
+                      : 'info'
             "
             effect="light"
             size="small"
-            >{{ getStatusLabel(item.status) }}</el-tag
+            >{{ item.enabled ? getStatusLabel(item.status) : "已关闭" }}</el-tag
           >
           <el-switch
             :model-value="item.enabled"

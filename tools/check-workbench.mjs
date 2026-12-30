@@ -597,3 +597,120 @@ test("同一链路按来源分组并拒绝串号、残缺数据和非法路径",
   assert.throws(() => traceGroups(data, "other"), /不匹配/);
   assert.throws(() => traceGroups({ ...data, briefs: null }, id), /不完整/);
 });
+
+test("管理端口令校验拒绝空值、弱默认值与超过字节上限的密码", () => {
+  const { validPassword } = load("utils/managedPassword.ts");
+  for (const v of [
+    "",
+    "123456",
+    "abcdefghijkl",
+    "abcdefg01234 ",
+    "中文1".repeat(14)
+  ])
+    assert.equal(validPassword(v), false);
+  assert.equal(validPassword("example-demo-1234"), true);
+});
+
+test("业务导航只归并可见授权根节点，路径与原始授权树保持不变", () => {
+  const { domainMenus, menuTrail, limitTabs } = load("router/domains.ts");
+  const nodes = [
+    { path: "/task", children: [{ path: "/log/operation" }] },
+    { path: "/message", children: [{ path: "/log/mail" }] },
+    { path: "/love", meta: { showLink: false } }
+  ];
+  const result = domainMenus(nodes);
+  assert.equal(result.length, 1);
+  assert.deepEqual(
+    menuTrail(result, "/log/mail").map(x => x.path),
+    ["/task", "/log/mail"]
+  );
+  assert.deepEqual(menuTrail(result, "/love"), []);
+  assert.equal(nodes[0].children.length, 1);
+  const tabs = limitTabs(
+    [
+      { path: "/welcome" },
+      { path: "/a", meta: { fixedTag: true } },
+      { path: "/b" },
+      { path: "/c" }
+    ],
+    3
+  );
+  assert.deepEqual(
+    tabs.map(t => t.path),
+    ["/welcome", "/a", "/c"]
+  );
+});
+test("全局搜索按授权请求，菜单未授权时不查询用户和参数值", async () => {
+  const { findBusiness } = load("layout/components/lay-search/business.ts", {
+    "@/api/ai-provider-health": {
+      getProviderHealthPage: async () => ({
+        data: { records: [{ provider: "BAI_DU", enabled: true, status: "UP" }] }
+      })
+    },
+    "@/constants/ai-provider": { getProviderLabel: () => "百度文心" },
+    "@/utils/error": { resultData: r => r.data }
+  });
+  assert.equal((await findBusiness("百度", new Set())).items.length, 0);
+  for (const term of ["百度", "bai_du"]) {
+    const result = await findBusiness(
+      term,
+      new Set(["/monitor/ai-provider-health"])
+    );
+    assert.equal(
+      result.items[0]?.path,
+      "/monitor/ai-provider-health?provider=BAI_DU"
+    );
+  }
+});
+
+test("启用分母含暂停，关闭独立于上次探测，分布和筛选一致", () => {
+  const { healthCounts, healthMatches } = load(
+    "views/monitor/provider-health-shared/health.ts"
+  );
+  const rows = ["UP", "SUSPENDED", "DOWN", "UP", "INVALID"].map(
+    (status, i) => ({ status, enabled: i !== 2 && i !== 3 })
+  );
+  const summary = healthCounts(rows);
+  assert.equal(summary.availability, 33.3);
+  assert.equal(summary.counts.DISABLED, 2);
+  for (const filter in summary.counts)
+    assert.equal(
+      rows.filter(v => healthMatches(v, filter)).length,
+      summary.counts[filter]
+    );
+  assert.equal(rows.filter(v => healthMatches(v, "abnormal")).length, 1);
+  assert.equal(healthCounts([rows[2]]).availability, null);
+});
+
+test("发布失败处理按原因分流，旧版路径不显示和复制", () => {
+  const { failureSummary, needsAuthorization } = load(
+    "views/content/publish-record/failure.ts"
+  );
+  const login = { status: "failed", message: "Cookie /Users/example/app" };
+  assert.equal(needsAuthorization(login), true);
+  assert.doesNotMatch(failureSummary(login), /Users|Cookie/);
+  assert.equal(
+    needsAuthorization({ ...login, message: "内容校验未通过" }),
+    false
+  );
+  const { businessTarget } = load("views/notice/sysNotice/utils/business.ts");
+  assert.equal(
+    businessTarget({ source: "AUTO", reference: "YOUTUBE_AUTH:123" }).name,
+    "PublishPlatform"
+  );
+  assert.equal(
+    businessTarget({ source: "MANUAL", reference: "YOUTUBE_AUTH:123" }),
+    null
+  );
+});
+
+test("下钻保留服务端截止秒，日期格式非法时不生成错误时间", () => {
+  const { dayWindow } = load("utils/dayWindow.ts");
+  const day = { startDate: "2026-12-30", endDate: "2026-12-30" };
+  assert.deepEqual(dayWindow({ ...day, through: "11:01:10" }), [
+    "2026-12-30 00:00:00",
+    "2026-12-30 11:01:10"
+  ]);
+  assert.equal(dayWindow(day)[1], "2026-12-30 23:59:59");
+  assert.deepEqual(dayWindow({ ...day, startDate: "2026-11-31" }), []);
+});

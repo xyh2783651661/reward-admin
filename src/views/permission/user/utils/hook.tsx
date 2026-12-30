@@ -1,3 +1,5 @@
+import { validPassword, passwordHint } from "@/utils/managedPassword";
+import { hasPerms } from "@/utils/auth";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { getErrorMessage } from "@/utils/error";
 import { RA_DIALOG_WIDTH } from "@/constants";
@@ -208,6 +210,8 @@ export function useUser() {
           }
 
           try {
+            if (!hasPerms("permission:user:assign-roles"))
+              delete curData.roleIds;
             const result = isEdit
               ? await updateUser(curData)
               : await addUser(curData);
@@ -250,9 +254,9 @@ export function useUser() {
       beforeSure: async (done, { closeLoading }) => {
         const pwdData = pwdFormRef.value?.getRef();
 
-        if (!pwdData?.password) {
+        if (!validPassword(pwdData?.password)) {
           closeLoading();
-          message("请输入新密码", { type: "warning" });
+          message(passwordHint, { type: "warning" });
           return;
         }
 

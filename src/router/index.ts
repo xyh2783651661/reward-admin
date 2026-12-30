@@ -121,7 +121,24 @@ const whiteList = ["/login"];
 
 const { VITE_HIDE_HOME } = import.meta.env;
 
+let pendingPath = "";
+function clearPageChange() {
+  pendingPath = "";
+  document.documentElement.removeAttribute("data-route-pending");
+}
+router.onError(() => {
+  clearPageChange();
+  NProgress.done();
+});
+router.afterEach(to => {
+  if (to.fullPath === pendingPath) clearPageChange();
+});
 router.beforeEach((to: ToRouteType, _from, next) => {
+  clearPageChange();
+  if (_from.name && to.path !== _from.path) {
+    pendingPath = to.fullPath;
+    document.documentElement.setAttribute("data-route-pending", "true");
+  }
   to.meta.loaded = loadedPaths.has(to.path);
 
   if (!to.meta.loaded) {

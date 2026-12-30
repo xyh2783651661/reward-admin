@@ -1,6 +1,7 @@
 // 只接受服务端给出的业务枚举和受限编号，禁止从正文或外部 URL 推断跳转。
 export type Origin = {
   source?: string;
+  title?: string;
   reference?: string;
   repeatCount?: number;
   lastRepeatTime?: string;
@@ -25,6 +26,19 @@ export function businessTarget(
 ): { name: string; label: string; query: Record<string, string> } | null {
   const id = row.reference ?? "";
   switch (row.source) {
+    case "AUTO":
+      // 旧公告仅对白名单固定标题提供相同的只读指引，不据此自动合并或恢复。
+      return /^YOUTUBE_AUTH:[0-9]{1,16}$/.test(id) ||
+        (!id &&
+          ["Google Token 已过期", "Google Token 即将过期"].includes(
+            row.title ?? ""
+          ))
+        ? {
+            name: "PublishPlatform",
+            label: "核对授权",
+            query: { authorization: "google" }
+          }
+        : null;
     case "AI":
       return {
         name: "AiProviderHealth",

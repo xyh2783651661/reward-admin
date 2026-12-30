@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, toRaw } from "vue";
 import reDialog from "./index.vue";
 import { useTimeoutFn } from "@vueuse/core";
 import { withInstall } from "@pureadmin/utils";
@@ -25,15 +25,22 @@ const addDialog = (options: DialogOptions) => {
   }
 };
 
-/** 关闭弹框 */
+const closing = new WeakSet<DialogOptions>();
+/** 关闭动画期间索引可能变化，按弹框对象清理，按钮与 closed 回调只通知一次。 */
 const closeDialog = (options: DialogOptions, index: number, args?: any) => {
-  dialogStore.value[index].visible = false;
-  options.closeCallBack && options.closeCallBack({ options, index, args });
-
-  const closeDelay = options?.closeDelay ?? 200;
+  const identity = toRaw(options);
+  const position = () =>
+    dialogStore.value.findIndex(item => toRaw(item) === identity);
+  const current = position();
+  if (current < 0 || closing.has(identity)) return;
+  closing.add(identity);
+  dialogStore.value[current].visible = false;
   useTimeoutFn(() => {
-    dialogStore.value.splice(index, 1);
-  }, closeDelay);
+    const at = position();
+    if (at >= 0) dialogStore.value.splice(at, 1);
+    closing.delete(identity);
+  }, options.closeDelay ?? 200);
+  options.closeCallBack?.({ options, index: current, args });
 };
 
 /**

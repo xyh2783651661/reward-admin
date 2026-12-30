@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { getProviderLabel } from "@/constants/ai-provider";
+import { useRouter } from "vue-router";
 import { onMounted } from "vue";
 import {
   useProviderStatus,
@@ -10,6 +12,8 @@ import {
 } from "../hook/useProviderStatus";
 import HealthOverview from "../../provider-health-shared/HealthOverview.vue";
 import { useBoardAutoRefresh } from "../../provider-health-shared/useBoardAutoRefresh";
+
+const router = useRouter();
 
 defineOptions({
   name: "ProviderStatus"
@@ -71,7 +75,7 @@ function clearFilters() {
 }
 
 function statusClass(item: ProviderCardItem) {
-  return `is-${(item.status || "unknown").toLowerCase()}`;
+  return `is-${(item.enabled ? item.status || "unknown" : "suspended").toLowerCase()}`;
 }
 
 function isSelected(provider: string) {
@@ -85,7 +89,14 @@ onMounted(() => {
 
 <template>
   <div class="provider-board">
+    <el-skeleton
+      v-if="loading"
+      :rows="3"
+      animated
+      aria-label="正在获取健康状态"
+    />
     <HealthOverview
+      v-else-if="lastUpdated && dataList.length"
       v-model:keyword="keyword"
       v-model:auto-refresh="autoRefresh"
       :stats="statsOverview"
@@ -225,23 +236,28 @@ onMounted(() => {
           />
           <span class="provider-card__dot" aria-hidden="true" />
           <h3 class="provider-card__name" :title="item.provider">
-            {{ item.provider }}
+            {{ getProviderLabel(item.provider)
+            }}<small v-if="getProviderLabel(item.provider) !== item.provider">
+              · {{ item.provider }}</small
+            >
           </h3>
           <el-tag
             class="provider-card__status"
             :type="
-              item.status === 'UP'
-                ? 'success'
-                : item.status === 'WARN'
-                  ? 'warning'
-                  : item.status === 'DOWN'
-                    ? 'danger'
-                    : 'info'
+              !item.enabled
+                ? 'info'
+                : item.status === 'UP'
+                  ? 'success'
+                  : item.status === 'WARN'
+                    ? 'warning'
+                    : item.status === 'DOWN'
+                      ? 'danger'
+                      : 'info'
             "
             effect="light"
             size="small"
           >
-            {{ getStatusLabel(item.status) }}
+            {{ item.enabled ? getStatusLabel(item.status) : "已关闭" }}
           </el-tag>
           <el-switch
             :model-value="item.enabled"
@@ -259,7 +275,15 @@ onMounted(() => {
         <dl class="provider-card__metrics">
           <div class="metric">
             <dt>故障原因</dt>
-            <dd :class="{ 'is-danger': item.reason && item.reason !== 'OK' }">
+            <dd
+              :class="{
+                'is-danger':
+                  item.enabled &&
+                  item.status !== 'UP' &&
+                  item.reason &&
+                  item.reason !== 'OK'
+              }"
+            >
               {{ getReasonLabel(item.reason) }}
             </dd>
           </div>
@@ -303,7 +327,7 @@ onMounted(() => {
 
         <!-- 失败信息（仅异常时） -->
         <el-tooltip
-          v-if="item.lastErrorMessage && item.status !== 'UP'"
+          v-if="item.enabled && item.lastErrorMessage && item.status !== 'UP'"
           :content="item.lastErrorMessage"
           placement="top"
           :show-after="300"
@@ -333,12 +357,29 @@ onMounted(() => {
           </el-button>
           <div class="provider-card__actions-spacer" />
           <el-button
+            v-if="
+              router
+                .getRoutes()
+                .some(r => r.path === '/monitor/ai-call-records')
+            "
+            size="small"
+            link
+            type="primary"
+            @click="
+              router.push({
+                path: '/monitor/ai-call-records',
+                query: { model: item.provider }
+              })
+            "
+            >调用记录</el-button
+          >
+          <el-button
             size="small"
             link
             type="primary"
             @click="emit('view-records', item.provider)"
           >
-            流水
+            探测流水
           </el-button>
           <el-button
             size="small"

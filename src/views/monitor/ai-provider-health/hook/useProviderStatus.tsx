@@ -1,3 +1,6 @@
+import { healthMatches } from "../../provider-health-shared/health";
+import { useRoute } from "vue-router";
+import { getProviderLabel } from "@/constants/ai-provider";
 import {
   allProviders,
   applyBatch,
@@ -34,7 +37,12 @@ export interface ProviderCardItem extends ProviderHealthItem {
 }
 
 /** 状态过滤器：all 全部 / abnormal 异常(WARN+DOWN) / 单一状态 */
-export type StatusFilter = "all" | "abnormal" | HealthStatus;
+export type StatusFilter =
+  | "all"
+  | "abnormal"
+  | "DISABLED"
+  | "UNKNOWN"
+  | HealthStatus;
 
 const STATUS_SEVERITY: Record<string, number> = {
   DOWN: 0,
@@ -53,6 +61,7 @@ const REASON_LABEL_MAP: Record<string, string> = {
   RATE_LIMIT: "频率限制",
   NETWORK_ERROR: "网络错误",
   PROVIDER_ERROR: "供应商错误",
+  UNKNOWN: "原因未上报",
   UNKNOWN_ERROR: "未知错误",
   BALANCE_LOW: "余额预警"
 };
@@ -70,7 +79,10 @@ export function useProviderStatus() {
   /** 静默刷新中（首屏之后不再出骨架屏，避免卡片闪烁） */
   const refreshing = ref(false);
   const lastUpdated = ref<number | null>(null);
-  const keyword = ref("");
+  const route = useRoute();
+  const keyword = ref(
+    typeof route.query.provider === "string" ? route.query.provider : ""
+  );
   /** 勾选的 provider 名单（卡片复选框） */
   const selectedProviders = ref<string[]>([]);
   /** 统计条点击过滤 */
@@ -93,16 +105,17 @@ export function useProviderStatus() {
   /** 异常优先排序 + 状态过滤后的卡片列表 */
   const filteredList = computed(() => {
     let list = dataList.value;
-    if (statusFilter.value === "abnormal") {
-      list = list.filter(i => i.status === "WARN" || i.status === "DOWN");
-    } else if (statusFilter.value !== "all") {
-      list = list.filter(i => i.status === statusFilter.value);
-    }
+    list = list.filter(item => healthMatches(item, statusFilter.value));
     const kw = keyword.value.trim().toLowerCase();
     if (kw) {
-      list = list.filter(i => i.provider.toLowerCase().includes(kw));
+      list = list.filter(i =>
+        [i.provider, getProviderLabel(i.provider)].some(name =>
+          name.toLowerCase().includes(kw)
+        )
+      );
     }
     return [...list].sort((a, b) => {
+      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
       const sa = STATUS_SEVERITY[a.status] ?? 9;
       const sb = STATUS_SEVERITY[b.status] ?? 9;
       if (sa !== sb) return sa - sb;

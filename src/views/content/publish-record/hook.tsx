@@ -1,3 +1,4 @@
+import { needsAuthorization, failureSummary } from "./failure";
 import { usePageSize } from "@/hooks/usePageSize";
 import { ref, reactive, computed } from "vue";
 import { formatDuration } from "@/utils/format";
@@ -116,6 +117,16 @@ export function usePublishRecord() {
   function clearPackageFilter() {
     form.packageId = undefined;
     handleSearch();
+  }
+
+  function resolveFailure(row: PublishRecord) {
+    if (!needsAuthorization(row)) return openPackage(row);
+    if (!router.hasRoute("PublishPlatform")) return openDetail(row.id);
+    detailVisible.value = false;
+    void router.push({
+      name: "PublishPlatform",
+      query: { authorization: row.platformCode?.toLowerCase() || "account" }
+    });
   }
 
   function openPackage(row: PublishRecord) {
@@ -391,7 +402,7 @@ export function usePublishRecord() {
               type="primary"
               underline={false}
               class="self-start"
-              onClick={() => openPackage(row)}
+              onClick={() => resolveFailure(row)}
             >
               {row.packageTitle || `包 ${row.packageId}`}
             </el-link>
@@ -424,7 +435,7 @@ export function usePublishRecord() {
       showOverflowTooltip: true,
       cellRenderer: ({ row }) => {
         if (row.status === "success") return <span>-</span>;
-        const first = (row.message || "").trim().split("\n")[0];
+        const first = row.status === "failed" ? failureSummary(row) : "";
         return (
           <span class="text-[var(--el-color-danger)]">
             {first ? first.slice(0, 80) : "（无原因信息）"}
@@ -478,13 +489,17 @@ export function usePublishRecord() {
           <el-button link type="primary" onClick={() => openDetail(row.id)}>
             详情
           </el-button>
-          {row.packageId ? (
+          {row.packageId || needsAuthorization(row) ? (
             <el-button
               link
               type={row.status === "failed" ? "danger" : "primary"}
-              onClick={() => openPackage(row)}
+              onClick={() => resolveFailure(row)}
             >
-              {row.status === "failed" ? "去处理" : "查看内容包"}
+              {needsAuthorization(row)
+                ? "核对授权"
+                : row.status === "failed"
+                  ? "检查内容包"
+                  : "查看内容包"}
             </el-button>
           ) : null}
         </div>
@@ -516,6 +531,7 @@ export function usePublishRecord() {
     packageFilterLabel,
     clearPackageFilter,
     openPackage,
+    resolveFailure,
     openPlatform,
     loadPlatforms,
     applyRouteQuery,

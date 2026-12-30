@@ -6,7 +6,7 @@ import {
   closeDialog,
   dialogStore
 } from "./index";
-import { ref, computed } from "vue";
+import { ref, computed, shallowReactive } from "vue";
 import { isFunction } from "@pureadmin/utils";
 import Fullscreen from "~icons/ri/fullscreen-fill";
 import ExitFullscreen from "~icons/ri/fullscreen-exit-fill";
@@ -15,7 +15,13 @@ defineOptions({
   name: "ReDialog"
 });
 
-const sureBtnMap = ref({});
+const submitting = shallowReactive(new WeakSet<DialogOptions>());
+const ids = new WeakMap<DialogOptions, number>();
+let serial = 0;
+function dialogId(options: DialogOptions) {
+  if (!ids.has(options)) ids.set(options, ++serial);
+  return ids.get(options);
+}
 const fullscreen = ref(false);
 
 const footerButtons = computed(() => {
@@ -44,19 +50,10 @@ const footerButtons = computed(() => {
             bg: true,
             popconfirm: options?.popconfirm,
             btnClick: ({ dialog: { options, index } }) => {
-              if (options?.sureBtnLoading) {
-                sureBtnMap.value[index] = Object.assign(
-                  {},
-                  sureBtnMap.value[index],
-                  {
-                    loading: true
-                  }
-                );
-              }
+              if (submitting.has(options)) return;
+              if (options.sureBtnLoading) submitting.add(options);
               const closeLoading = () => {
-                if (options?.sureBtnLoading) {
-                  sureBtnMap.value[index].loading = false;
-                }
+                submitting.delete(options);
               };
               const done = () => {
                 closeLoading();
@@ -108,7 +105,7 @@ function handleClose(
 <template>
   <el-dialog
     v-for="(options, index) in dialogStore"
-    :key="index"
+    :key="dialogId(options)"
     v-bind="options"
     v-model="options.visible"
     class="pure-dialog"
@@ -183,13 +180,17 @@ function handleClose(
             "
           >
             <template #reference>
-              <el-button v-bind="btn">{{ btn?.label }}</el-button>
+              <el-button
+                v-bind="btn"
+                :loading="key === 1 && submitting.has(options)"
+                >{{ btn?.label }}</el-button
+              >
             </template>
           </el-popconfirm>
           <el-button
             v-else
             v-bind="btn"
-            :loading="key === 1 && sureBtnMap[index]?.loading"
+            :loading="key === 1 && submitting.has(options)"
             @click="
               btn.btnClick({
                 dialog: { options, index },

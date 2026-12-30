@@ -57,7 +57,7 @@ function handleSearch() {
           :icon="useRenderIcon('ri:delete-bin-line')"
           @click="onClearAll"
         >
-          清空全部
+          清空全部缓存
         </el-button>
       </template>
       <template v-slot="{ size, dynamicColumns }">
@@ -112,33 +112,36 @@ function handleSearch() {
           @page-current-change="handleCurrentChange"
         >
           <template #operation="{ row }">
-            <el-button
-              class="reset-margin"
-              link
-              type="primary"
-              :size="size"
-              :icon="useRenderIcon(View)"
-              @click="onViewValue(row)"
-            >
-              查看
-            </el-button>
-            <el-popconfirm
-              :title="`是否确认删除「${row.key}」？`"
-              @confirm="onDeleteKey(row)"
-            >
-              <template #reference>
-                <el-button
-                  v-perms="'monitor:cache:delete'"
-                  class="reset-margin"
-                  link
-                  type="danger"
-                  :size="size"
-                  :icon="useRenderIcon(Delete)"
-                >
-                  删除
-                </el-button>
-              </template>
-            </el-popconfirm>
+            <span v-if="row.protectedKey">受保护</span>
+            <template v-else>
+              <el-button
+                class="reset-margin"
+                link
+                type="primary"
+                :size="size"
+                :icon="useRenderIcon(View)"
+                @click="onViewValue(row)"
+              >
+                查看
+              </el-button>
+              <el-popconfirm
+                :title="`是否确认删除「${row.key}」？`"
+                @confirm="onDeleteKey(row)"
+              >
+                <template #reference>
+                  <el-button
+                    v-perms="'monitor:cache:delete'"
+                    class="reset-margin"
+                    link
+                    type="danger"
+                    :size="size"
+                    :icon="useRenderIcon(Delete)"
+                  >
+                    删除
+                  </el-button>
+                </template>
+              </el-popconfirm>
+            </template>
           </template>
         </pure-table>
       </template>

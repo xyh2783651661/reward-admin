@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { hasPerms } from "@/utils/auth";
+import {
+  passwordHint,
+  passwordRule,
+  generatePassword
+} from "@/utils/managedPassword";
 import { ReSelect, type SelectOption } from "@/components/ReSelect";
 import { computed, ref } from "vue";
 import { formRules } from "./utils/rule";
@@ -49,14 +55,28 @@ defineExpose({ getRef });
         placeholder="请输入用户名"
       />
     </el-form-item>
-    <el-form-item v-if="!newFormInline.id" label="密码">
+    <el-form-item
+      v-if="!newFormInline.id"
+      label="初始密码"
+      prop="password"
+      :rules="[passwordRule]"
+    >
       <el-input
         v-model="newFormInline.password"
         type="password"
         show-password
-        placeholder="留空则默认 123456"
-      />
+        autocomplete="new-password"
+        :placeholder="passwordHint"
+      >
+        <template #append
+          ><el-button @click="newFormInline.password = generatePassword()"
+            >生成密码</el-button
+          ></template
+        >
+      </el-input>
+      <small>请在保存前妥善记录并通过安全渠道交付。保存后无法查看原文。</small>
     </el-form-item>
+
     <el-form-item label="昵称">
       <el-input v-model="newFormInline.nickname" placeholder="请输入昵称" />
     </el-form-item>
@@ -66,7 +86,7 @@ defineExpose({ getRef });
     <el-form-item label="邮箱">
       <el-input v-model="newFormInline.email" placeholder="请输入邮箱" />
     </el-form-item>
-    <el-form-item label="角色">
+    <el-form-item v-if="hasPerms('permission:user:assign-roles')" label="角色">
       <ReSelect
         v-model="newFormInline.roleIds"
         multiple

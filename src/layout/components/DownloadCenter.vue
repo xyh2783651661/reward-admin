@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import { ref, computed } from "vue";
 import dayjs from "dayjs";
 import Download from "~icons/ep/download";
@@ -96,10 +97,12 @@ function retry(row: Transfer) {
         仅保留本页最近 30
         条已结束记录，刷新或退出后清空。浏览器接管后，请在浏览器下载列表确认保存结果。
       </p>
-      <el-empty
+      <ReTableEmpty
         v-if="!rows.length"
-        :image-size="90"
-        :description="filter === 'all' ? '暂无下载记录' : '没有符合条件的下载'"
+        title="暂无下载记录"
+        hint="在内容包点击下载或在列表导出后，这里会显示本页任务进度。"
+        :filtered="filter !== 'all'"
+        @reset="filter = 'all'"
       />
       <article v-for="row in rows" :key="row.id">
         <div class="actions">

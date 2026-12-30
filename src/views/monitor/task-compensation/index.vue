@@ -107,8 +107,8 @@ const {
         v-if="row.code !== REPAIR_CODE"
         v-perms="'monitor:taskCompensation:trigger'"
         class="reset-margin outline-hidden!"
-        link
-        type="primary"
+        plain
+        type="danger"
         :size="size"
         :disabled="
           !row.compensable ||

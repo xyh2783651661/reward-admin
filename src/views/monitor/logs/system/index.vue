@@ -44,6 +44,15 @@ function handleSearch() {
 
 <template>
   <div class="main">
+    <el-tag
+      v-if="form.effectiveOnly"
+      closable
+      @close="
+        form.effectiveOnly = false;
+        handleSearch();
+      "
+      >已排除轮询请求 · {{ form.requestTime?.join(" 至 ") }}</el-tag
+    >
     <LocationQuality
       :status="form.locationStatus"
       :range="form.requestTime"

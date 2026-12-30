@@ -1,6 +1,7 @@
 interface FormItemProps {
   id: string;
   nickName: string;
+  password?: string;
   avatar: string;
   phone: string;
   birthday: string;

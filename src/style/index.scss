@@ -180,3 +180,45 @@
 .el-select__popper.ra-select-popper {
   min-width: 180px !important;
 }
+
+/* 首次异步切页时不让旧业务区接受点击。列表首次读取期间不显示零值与空态。 */
+html[data-route-pending] :is(.app-main, .app-main-nofixed-header) {
+  position: relative;
+  pointer-events: none;
+}
+
+html[data-route-pending] :is(.app-main, .app-main-nofixed-header)::after {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  padding: var(--ra-space-lg);
+  font-size: var(--ra-font-base);
+  color: var(--el-text-color-secondary);
+  content: "正在打开页面…";
+  background: var(--el-bg-color-page);
+}
+
+.el-table:has(.el-loading-mask) .el-table__empty-block,
+.el-loading-parent--relative:has(> .el-loading-mask) .el-table__empty-block,
+.pure-table:has(.el-loading-mask) .el-pagination,
+.el-table:has(.el-loading-mask) ~ .el-pagination {
+  visibility: hidden;
+}
+
+.el-drawer {
+  max-width: 100vw;
+}
+
+.el-dialog:not(.is-fullscreen) {
+  max-width: calc(100vw - var(--ra-space-lg));
+}
+
+.el-drawer__header {
+  padding: var(--ra-space-md);
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.el-drawer__body {
+  padding: var(--ra-space-md);
+}

@@ -336,3 +336,17 @@ export const getPublishPackageExport = (id: number) => {
     `/api/publish-packages/${id}/export`
   );
 };
+
+export function getYoutubeAuthorization() {
+  return http.request<
+    ApiResult<{
+      authorizedAt: string;
+      estimatedExpiry: string;
+      checkedAt: string;
+      validDays: number;
+      remindDays: number;
+      warning: boolean;
+      expired: boolean;
+    }>
+  >("get", "/api/publish-platforms/youtube-authorization");
+}

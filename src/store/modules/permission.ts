@@ -1,3 +1,6 @@
+import { unref } from "vue";
+import { domainMenus } from "@/router/domains";
+import { i18n } from "@/plugins/i18n";
 import { defineStore } from "pinia";
 import {
   type cacheType,
@@ -25,8 +28,11 @@ export const usePermissionStore = defineStore("pure-permission", {
   actions: {
     /** 组装整体路由生成的菜单 */
     handleWholeMenus(routes: any[]) {
-      this.wholeMenus = filterNoPermissionTree(
-        filterTree(ascending(this.constantMenus.concat(routes)))
+      this.wholeMenus = domainMenus(
+        filterNoPermissionTree(
+          filterTree(ascending(this.constantMenus.concat(routes)))
+        ),
+        String(unref(i18n.global.locale)).startsWith("en")
       );
       this.flatteningRoutes = formatFlatteningRoutes(
         this.constantMenus.concat(routes) as any

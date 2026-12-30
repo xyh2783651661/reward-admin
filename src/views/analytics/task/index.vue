@@ -66,7 +66,9 @@ onActivated(() => {
       route.query.tab === "publishing" ? "publishing" : "execution";
 });
 const range = useAnalyticsRange();
-const scope = computed(() => `近 ${range.value} 天`);
+const scope = computed(() =>
+  range.value === 1 ? "今日" : `近 ${range.value} 天`
+);
 
 const task = useAnalyticsQuery<AnalyticsTaskOverview>(
   days => getAnalyticsTaskExecution(days),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AuthorizationGuide from "./AuthorizationGuide.vue";
 import { usePublishPlatform } from "./hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
@@ -31,6 +32,7 @@ const {
 
 <template>
   <div class="main">
+    <AuthorizationGuide />
     <ReSearchBar
       v-model="form"
       :fields="searchFields"

@@ -24,6 +24,7 @@ interface WorkbenchFocusItem {
 }
 
 interface WorkbenchSummaryCard {
+  drillPath?: string;
   key: string;
   label: string;
   value: number | null;

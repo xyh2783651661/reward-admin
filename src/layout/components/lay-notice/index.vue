@@ -503,6 +503,7 @@ onBeforeUnmount(() => {
       'select-none',
       noticesNum !== 0 && 'mr-[10px]'
     ]"
+    title="通知中心"
     :aria-label="
       badgeFailed
         ? '通知中心，未读数同步失败'

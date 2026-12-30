@@ -56,7 +56,9 @@ import {
 defineOptions({ name: "AnalyticsOverview" });
 
 const range = useAnalyticsRange();
-const scope = computed(() => `近 ${range.value} 天`);
+const scope = computed(() =>
+  range.value === 1 ? "今日" : `近 ${range.value} 天`
+);
 const { opener, explorer } = useModuleLinks(range);
 
 const ai = useAnalyticsQuery(getAnalyticsAiOverview, {

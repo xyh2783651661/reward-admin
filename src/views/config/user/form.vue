@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {
+  passwordHint,
+  passwordRule,
+  generatePassword
+} from "@/utils/managedPassword";
 import { ReSelect } from "@/components/ReSelect";
 import { ref, watch } from "vue";
 import { formRules } from "./utils/rule";
@@ -15,6 +20,7 @@ const props = withDefaults(defineProps<FormProps>(), {
   formInline: () => ({
     id: "",
     nickName: "",
+    password: "",
     avatar: "",
     phone: "",
     birthday: "",
@@ -77,6 +83,27 @@ defineExpose({ getRef });
       />
     </el-form-item>
 
+    <el-form-item
+      v-if="!newFormInline.id"
+      label="初始密码"
+      prop="password"
+      :rules="[passwordRule]"
+    >
+      <el-input
+        v-model="newFormInline.password"
+        type="password"
+        show-password
+        autocomplete="new-password"
+        :placeholder="passwordHint"
+      >
+        <template #append
+          ><el-button @click="newFormInline.password = generatePassword()"
+            >生成密码</el-button
+          ></template
+        >
+      </el-input>
+      <small>请在保存前妥善记录并通过安全渠道交付。保存后无法查看原文。</small>
+    </el-form-item>
     <el-form-item label="手机号" prop="phone">
       <el-input
         v-model="newFormInline.phone"
@@ -107,17 +134,13 @@ defineExpose({ getRef });
         <ReSelect
           v-model="lunarMonth"
           placeholder="月份"
-          style="
-
---el-select-width: 160px"
+          :style="{ '--el-select-width': '160px' }"
           :options="LUNAR_MONTH_OPTIONS"
         />
         <ReSelect
           v-model="lunarDay"
           placeholder="日期"
-          style="
-
---el-select-width: 128px"
+          :style="{ '--el-select-width': '128px' }"
           :options="LUNAR_DAY_OPTIONS"
         />
       </div>

@@ -1,6 +1,7 @@
 {
   "Version": "6.2.0",
-  "Title": "RewardAdmin",
+  "Title": "Reward Admin",
+  "MaxTagsLevel": 12,
   "FixedHeader": true,
   "HiddenSideBar": false,
   "MultiTagsCache": false,

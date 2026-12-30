@@ -38,7 +38,7 @@ const statusIcon = computed(() => {
   <header class="wb-header">
     <div class="wb-header__main">
       <p class="wb-header__eyebrow">
-        {{ greeting }}，{{ displayName }} · {{ today }}
+        业务运营与系统管理 · {{ greeting }}，{{ displayName }} · {{ today }}
       </p>
       <h1 class="wb-header__title">{{ headline.title || "运营工作台" }}</h1>
       <p v-if="headline.description" class="wb-header__desc">

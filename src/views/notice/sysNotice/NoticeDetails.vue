@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RA_DRAWER_WIDTH } from "@/constants";
 import { ref, computed } from "vue";
 import { noticeHistory } from "@/api/notice";
 import { hasPerms } from "@/utils/auth";
@@ -72,7 +73,7 @@ defineExpose({ open });
   <el-drawer
     v-model="visible"
     title="公告详情"
-    size="min(600px, 96vw)"
+    :size="RA_DRAWER_WIDTH.detail"
     append-to-body
     destroy-on-close
     @close="seq++"
