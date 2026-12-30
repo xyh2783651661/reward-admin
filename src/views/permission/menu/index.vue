@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { useTableViewport } from "@/hooks/useTableViewport";
+import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
+import LayoutReview from "./LayoutReview.vue";
 import { useMenu } from "./utils/hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
@@ -12,10 +14,16 @@ import HugeiconsDownload01 from "~icons/hugeicons/download-01";
 
 defineOptions({ name: "SysMenu" });
 
-const tableRef = ref();
+const { tableRef, tableHeight } = useTableViewport();
+function getTable() {
+  return (
+    tableRef.value as { getTableRef?: () => any } | undefined
+  )?.getTableRef?.();
+}
 
 const {
   loading,
+  loadError,
   exportLoading,
   columns,
   dataList,
@@ -29,10 +37,11 @@ const {
 
 <template>
   <div class="main">
+    <LayoutReview :tree="dataList" :loading="loading" @refresh="onSearch" />
     <PureTableBar
       title="菜单管理"
       :columns="columns"
-      :tableRef="tableRef?.getTableRef()"
+      :tableRef="getTable()"
       @refresh="onSearch"
     >
       <template #buttons>
@@ -68,8 +77,7 @@ const {
           "
           :loading="loading"
           :size="size"
-          adaptive
-          :adaptiveConfig="{ offsetBottom: 108 }"
+          :height="tableHeight"
           :data="dataList"
           :columns="dynamicColumns"
           :tree-props="{
@@ -82,6 +90,9 @@ const {
             color: 'var(--el-text-color-primary)'
           }"
         >
+          <template #empty
+            ><ReTableEmpty :error="loadError" @retry="onSearch"
+          /></template>
           <template #operation="{ row }">
             <el-button
               v-perms="'permission:menu:edit'"

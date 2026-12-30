@@ -1,6 +1,7 @@
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { RA_DIALOG_WIDTH } from "@/constants";
 import editForm from "../form.vue";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { message } from "@/utils/message";
 import { addDialog } from "@/components/ReDialog";
 import { DownloadError, useDownload } from "@/hooks/useDownload";
@@ -60,6 +61,7 @@ export function useMenu() {
   const formRef = ref();
   const loading = ref(true);
   const dataList = ref<SysMenuVo[]>([]);
+  const loadError = ref("");
   const expandedKeys = computed(() => collectDirectoryIds(dataList.value));
 
   const columns: TableColumnList = [
@@ -162,12 +164,15 @@ export function useMenu() {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getMenuTree();
+      const data = resultData(await getMenuTree());
       if (searchId !== latestSearchId) return;
-      dataList.value = data ?? [];
-    } catch {
+      if (!Array.isArray(data)) throw new Error("菜单数据不完整");
+      dataList.value = data;
+      loadError.value = "";
+    } catch (e) {
       if (searchId !== latestSearchId) return;
       dataList.value = [];
+      loadError.value = getErrorMessage(e, "菜单加载失败");
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }
@@ -296,6 +301,7 @@ export function useMenu() {
 
   return {
     loading,
+    loadError,
     exportLoading,
     columns,
     dataList,

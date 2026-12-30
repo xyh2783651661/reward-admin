@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
+import { parentOptions } from "./utils/layout";
 import { ElMessage } from "element-plus";
 import { isExternalUrl } from "@/utils/navigation";
 import { IconSelect } from "@/components/ReIcon";
@@ -29,7 +30,9 @@ const props = withDefaults(defineProps<FormProps>(), {
 
 const ruleFormRef = ref();
 const newFormInline = ref(props.formInline);
-const treeData = ref(props.menuTree);
+const treeData = computed(() =>
+  parentOptions(props.menuTree, props.formInline.id)
+);
 
 function getRef() {
   return ruleFormRef.value;

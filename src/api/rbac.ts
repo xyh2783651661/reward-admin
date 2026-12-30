@@ -5,7 +5,23 @@ import type { ApiResult, ApiListResult, ApiPageResult } from "./types";
 /** 菜单类型：0目录 1菜单 2按钮 */
 export type MenuType = 0 | 1 | 2;
 
+interface MenuPlacement {
+  parentId: number;
+  menuName: string;
+  titleZh?: string;
+  titleEn?: string;
+  rank: number;
+}
+
+export interface MenuLayoutChange {
+  id: number;
+  path: string;
+  before: MenuPlacement;
+  after: MenuPlacement;
+}
+
 export interface SysMenuVo {
+  layoutChange?: MenuLayoutChange;
   id: number;
   parentId: number;
   menuName: string;
@@ -221,3 +237,8 @@ export const getRoleOptions = () => {
     "/api/admin/roles/options"
   );
 };
+
+export const saveBusinessLayout = (data: MenuLayoutChange[]) =>
+  http.request<ApiResult<number>>("post", "/api/admin/menus/business-layout", {
+    data
+  });
