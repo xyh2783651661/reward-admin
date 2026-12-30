@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useTableViewport } from "@/hooks/useTableViewport";
 import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
-import LayoutReview from "./LayoutReview.vue";
 import { useMenu } from "./utils/hook";
 import { PureTableBar } from "@/components/RePureTableBar";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
@@ -37,7 +36,6 @@ const {
 
 <template>
   <div class="main">
-    <LayoutReview :tree="dataList" :loading="loading" @refresh="onSearch" />
     <PureTableBar
       title="菜单管理"
       :columns="columns"

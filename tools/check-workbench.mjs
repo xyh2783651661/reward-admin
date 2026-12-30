@@ -528,40 +528,16 @@ test("定位率排除本地与缺失地址，未知、无样本和接口缺项�
   });
 });
 
-test("业务菜单对照区分父级移动和名称调整，父级选择排除自己、后代和按钮", () => {
-  const { reviewLayout, parentOptions } = load(
-    "views/permission/menu/utils/layout.ts"
-  );
-  const old = { parentId: 0, menuName: "业务配置", rank: 20 };
-  const current = { ...old, menuName: "学习与奖励" };
-  const before = { parentId: "10", menuName: "邮件配置", rank: 5 };
-  const after = { ...before, parentId: 20, rank: 2 };
+test("调整父级时排除自身、后代和按钮，保留原始菜单树", () => {
+  const { parentOptions } = load("views/permission/menu/utils/layout.ts");
   const data = [
-    {
-      id: 10,
-      menuName: current.menuName,
-      menuType: 0,
-      layoutChange: { id: 10, before: old, after: current }
-    },
+    { id: 10, menuType: 0 },
     {
       id: 20,
-      menuName: "通知与邮件",
       menuType: 0,
-      children: [
-        {
-          id: 15,
-          menuType: 1,
-          menuName: "邮件配置",
-          layoutChange: { id: 15, before, after },
-          children: [{ id: 42, menuType: 2 }]
-        }
-      ]
+      children: [{ id: 15, menuType: 1, children: [{ id: 42, menuType: 2 }] }]
     }
   ];
-  const preview = reviewLayout(data);
-  assert.equal(preview.moved, 1);
-  assert.equal(preview.rows[0].before, "业务配置 / 邮件配置");
-  assert.equal(preview.rows[0].after, "通知与邮件 / 邮件配置");
   assert.equal(parentOptions(data, "20").length, 1);
   assert.deepEqual(parentOptions(data, 15)[1].children, []);
   assert.deepEqual(parentOptions(data)[1].children[0].children, []);
