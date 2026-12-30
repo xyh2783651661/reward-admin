@@ -144,6 +144,8 @@ export type TaskLogTriggerType = "SCHEDULE" | "MANUAL" | "RETRY" | "SYSTEM";
 
 /** 任务日志分页查询条件（POST /api/task-logs/page） */
 export interface TaskLogPageReq {
+  taskCode?: string;
+  parentExecutionId?: string;
   traceId?: string;
   executionId?: string;
   taskName?: string;
@@ -167,6 +169,8 @@ export interface TaskLogPageReq {
  * 不要再拿它判断「成功/失败」——部分成功在 success 上就是 false。</p>
  */
 export interface TaskLogListItem {
+  parentExecutionId?: string | null;
+  retryCount?: number;
   id: number;
   taskName: string;
   /** 任务定义编码（稳定身份） */

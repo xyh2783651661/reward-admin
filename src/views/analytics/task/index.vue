@@ -12,6 +12,7 @@ import {
   type AnalyticsImageConsumption
 } from "@/api/analytics";
 import TaskOutcomes from "./TaskOutcomes.vue";
+import { compensationRoute } from "@/views/monitor/task-compensation/runs";
 import {
   taskTotals,
   completed,
@@ -821,7 +822,7 @@ const packageTrendOption = computed(() => {
                     formatDuration(row.timeCost)
                   }}</template>
                 </el-table-column>
-                <el-table-column label="定位" width="120">
+                <el-table-column label="定位" width="172">
                   <template #default="{ row }"
                     ><el-button
                       type="primary"
@@ -830,8 +831,20 @@ const packageTrendOption = computed(() => {
                         onFailTaskClick({ ...row, status: 'PARTIAL_SUCCESS' })
                       "
                       >执行日志</el-button
-                    ></template
-                  >
+                    >
+                    <el-button
+                      v-if="row.taskCode"
+                      v-perms="'monitor:taskCompensation:trigger'"
+                      type="warning"
+                      link
+                      @click.stop="
+                        router.push(
+                          compensationRoute(row.taskCode, row.executionId)
+                        )
+                      "
+                      >去补偿</el-button
+                    >
+                  </template>
                 </el-table-column>
               </DataTable>
             </ChartCard>
@@ -865,6 +878,22 @@ const packageTrendOption = computed(() => {
                   min-width="240"
                   show-overflow-tooltip
                 />
+                <el-table-column label="处理" width="96" fixed="right">
+                  <template #default="{ row }">
+                    <el-button
+                      v-if="row.taskCode"
+                      v-perms="'monitor:taskCompensation:trigger'"
+                      link
+                      type="primary"
+                      @click.stop="
+                        router.push(
+                          compensationRoute(row.taskCode, row.executionId)
+                        )
+                      "
+                      >去补偿</el-button
+                    >
+                  </template>
+                </el-table-column>
               </DataTable>
             </ChartCard>
           </template>

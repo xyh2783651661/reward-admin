@@ -466,3 +466,39 @@ test("历史成功记录也能呈现归档缺口，未知不计为零", () => {
     "业务失败 3 / 8 · 跳过 2 · 推送失败 1"
   );
 });
+
+test("只按有效库存补缺口，已满足、缺数据或不一致时不提交", () => {
+  const { repairSize } = load("views/monitor/task-compensation/runs.ts");
+  const preview = {
+    quota: { date: "2026-12-30", target: 10, available: 6 },
+    gap: 4,
+    unavailable: 1,
+    duplicates: 2
+  };
+  assert.equal(repairSize(preview), 4);
+  assert.equal(repairSize({ ...preview, gap: 5 }), null);
+  assert.equal(repairSize(null), null);
+  assert.equal(
+    repairSize({
+      ...preview,
+      gap: 0,
+      quota: { ...preview.quota, available: 11 }
+    }),
+    0
+  );
+  assert.equal(repairSize({ ...preview, unavailable: -1 }), null);
+});
+test("异常执行带原执行 ID 进入补偿，图片缺口仅定位库存预览", () => {
+  const { compensationRoute, runLabel } = load(
+    "views/monitor/task-compensation/runs.ts"
+  );
+  assert.deepEqual(compensationRoute("daily.check", "source-1").query, {
+    taskCode: "daily.check",
+    parentExecutionId: "source-1"
+  });
+  assert.deepEqual(
+    compensationRoute("content.image.daily-download", "source-2").query,
+    { taskCode: "content.image.fill-gap" }
+  );
+  assert.match(runLabel({ status: "SKIPPED", ended: 42 }), /跳过/);
+});

@@ -28,6 +28,7 @@ export function useTaskCompensation(refresh: () => void) {
   const submitting = reactive(new Set<string>());
   const loading = ref(true);
   const taskList = ref<TaskMetadata[]>([]);
+  const loadError = ref("");
   const route = useRoute(),
     path = route.path;
   const keyword = ref(String(route.query.taskCode || ""));
@@ -43,6 +44,8 @@ export function useTaskCompensation(refresh: () => void) {
   const filteredList = computed(() => {
     const kw = keyword.value.trim().toLowerCase();
     if (!kw) return taskList.value;
+    if (route.query.taskCode === keyword.value)
+      return taskList.value.filter(task => task.code === keyword.value);
     return taskList.value.filter(
       t =>
         t.code.toLowerCase().includes(kw) ||
@@ -111,7 +114,7 @@ export function useTaskCompensation(refresh: () => void) {
     {
       label: "操作",
       fixed: "right",
-      width: 130,
+      width: 184,
       slot: "operation"
     }
   ];
@@ -128,7 +131,7 @@ export function useTaskCompensation(refresh: () => void) {
   ) {
     const type = STATUS_TYPE[res?.status] ?? "error";
 
-    if (res?.status === "EXECUTED") {
+    if (res?.success && res.status === "EXECUTED") {
       if (isAsync) {
         message(task.name + "已提交补偿，可在上方跟踪本次执行", {
           type: "info"
@@ -141,12 +144,21 @@ export function useTaskCompensation(refresh: () => void) {
       return;
     }
 
-    message(res?.message ?? "触发失败", { type });
+    message(res?.message ?? "触发失败", {
+      type: type === "success" ? "error" : type
+    });
+  }
+
+  function parentFor(code: string) {
+    const parent = route.query.parentExecutionId;
+    return route.query.taskCode === code && typeof parent === "string" && parent
+      ? parent
+      : undefined;
   }
 
   function openTriggerDialog(task: TaskMetadata) {
     const payload = reactive<TaskCompensationTriggerReq>({
-      force: false,
+      parentExecutionId: parentFor(task.code),
       autoFix: false,
       skipDeps: false,
       async: true,
@@ -154,7 +166,8 @@ export function useTaskCompensation(refresh: () => void) {
     });
 
     addDialog({
-      title: `触发补偿 · ${task.name}`,
+      title:
+        (payload.parentExecutionId ? "重试任务 · " : "触发补偿 · ") + task.name,
       width: RA_DIALOG_WIDTH.sm,
       props: { task, payload },
       // 用 h 而非组件引用，才能把 update 事件挂上：子组件 emit 回变更，这里合并进 payload
@@ -233,12 +246,15 @@ export function useTaskCompensation(refresh: () => void) {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const { data } = await getCompensableTasks();
+      const data = resultData(await getCompensableTasks());
       if (searchId !== latestSearchId) return;
-      taskList.value = data ?? [];
-    } catch {
+      if (!Array.isArray(data)) throw new Error("任务列表不可用");
+      taskList.value = data;
+      loadError.value = "";
+    } catch (error) {
       if (searchId !== latestSearchId) return;
       taskList.value = [];
+      loadError.value = getErrorMessage(error, "任务列表加载失败");
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }
@@ -251,6 +267,8 @@ export function useTaskCompensation(refresh: () => void) {
   return {
     loading,
     keyword,
+    loadError,
+    parentFor,
     taskList,
     submitting,
     filteredList,

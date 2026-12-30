@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import {
+  compensationRoute,
+  REPAIR_CODE
+} from "@/views/monitor/task-compensation/runs";
 import type { AnalyticsTaskOverview } from "@/api/analytics";
 import { getTaskLogStatusMeta } from "@/views/monitor/logs/operation/status";
 import ChartCard from "../components/ChartCard.vue";
 import { formatNumber } from "../utils/format";
 import { archiveGap, statusCounts } from "./outcomes";
 
+const router = useRouter();
 const props = defineProps<{ data: AnalyticsTaskOverview }>();
 const emit = defineEmits<{
   logs: [row: { status: string; taskName?: string; executionId?: string }];
@@ -53,11 +59,18 @@ watch(rows, () => {
       v-if="rows.length"
       title="每日图片归档"
       :scope="'最近 ' + rows.length + ' 次'"
-      description="按每次任务的目标与实际入库数计算缺口。历史状态保留原值。"
+      description="按单次执行统计。补齐任务只记录当次缺口，今日剩余量请核对库存。"
     >
       <div class="archive-head">
         <span
           >有归档缺口 <strong>{{ gaps.length }}</strong> 次</span
+        >
+        <el-button
+          v-perms="'monitor:taskCompensation:trigger'"
+          type="primary"
+          link
+          @click="router.push(compensationRoute(REPAIR_CODE))"
+          >核对今日库存</el-button
         >
         <el-switch
           v-model="gapsOnly"
@@ -75,7 +88,10 @@ watch(rows, () => {
             <strong>{{
               row.startTime?.replace("T", " ").slice(0, 16) || "时间未记录"
             }}</strong>
-            <span>任务记录 · {{ row.label }}</span>
+            <span
+              >{{ row.taskCode === REPAIR_CODE ? "缺口补齐" : "每日下载" }} ·
+              {{ row.label }}</span
+            >
           </div>
           <div class="archive-counts">
             <span
@@ -163,6 +179,10 @@ watch(rows, () => {
   &.is-warning:enabled strong {
     color: var(--el-color-warning-dark-2);
   }
+}
+
+.archive-head {
+  flex-wrap: wrap;
 }
 
 .archive-head,

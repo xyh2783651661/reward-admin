@@ -23,8 +23,8 @@ export interface TaskMetadata {
 
 /** 触发补偿的请求体 */
 export interface TaskCompensationTriggerReq {
-  /** 是否强制释放分布式锁再执行；默认 false */
-  force?: boolean;
+  parentExecutionId?: string;
+  expectedQuota?: ArchiveQuota;
   /** 依赖检查失败时是否尝试自动修复；默认 false */
   autoFix?: boolean;
   /** 是否跳过依赖检查（危险）；默认 false */
@@ -106,4 +106,23 @@ export const getCompensationRuns = () =>
   http.request<ApiResult<CompensationRun[]>>(
     "get",
     "/api/admin/tasks/runs/recent"
+  );
+
+export interface ArchiveQuota {
+  date: string;
+  target: number;
+  available: number;
+}
+
+export interface ArchivePreview {
+  quota: ArchiveQuota;
+  duplicates: number;
+  unavailable: number;
+  gap: number;
+}
+
+export const getArchivePreview = () =>
+  http.request<ApiResult<ArchivePreview>>(
+    "get",
+    "/api/daily-images/archive-gap"
   );

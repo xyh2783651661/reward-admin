@@ -182,6 +182,19 @@ export function useOperationLog(_tableRef?: Ref) {
       : [];
   }
   const { initialSize, saveSize } = usePageSize(10);
+  function sourceFilters(): Pick<
+    TaskLogPageReq,
+    "taskCode" | "parentExecutionId" | "triggerType"
+  > {
+    const { taskCode, parentExecutionId, triggerType } = route.query;
+    return {
+      taskCode: typeof taskCode === "string" ? taskCode : "",
+      parentExecutionId:
+        typeof parentExecutionId === "string" ? parentExecutionId : "",
+      triggerType:
+        triggerType === "MANUAL" || triggerType === "RETRY" ? triggerType : ""
+    };
+  }
   const form = reactive<TaskLogPageReq>({
     executionId: execution(),
     taskName:
@@ -190,7 +203,7 @@ export function useOperationLog(_tableRef?: Ref) {
     status: (typeof route.query.status === "string"
       ? route.query.status
       : "") as TaskLogPageReq["status"],
-    triggerType: "",
+    ...sourceFilters(),
     timeRange: queryRange(),
     traceId: String(route.query.traceId || ""),
     current: 1,
@@ -295,7 +308,7 @@ export function useOperationLog(_tableRef?: Ref) {
     {
       label: "操作",
       fixed: "right",
-      width: 110,
+      width: 156,
       slot: "operation"
     }
   ];
@@ -412,6 +425,8 @@ export function useOperationLog(_tableRef?: Ref) {
       classMethod: "",
       status: "",
       triggerType: "",
+      parentExecutionId: "",
+      taskCode: "",
       timeRange: []
     });
     form.current = 1;
@@ -465,6 +480,18 @@ export function useOperationLog(_tableRef?: Ref) {
       shortcuts: true
     },
     {
+      prop: "taskCode",
+      label: "任务码",
+      type: "input",
+      placeholder: "精确匹配任务码"
+    },
+    {
+      prop: "parentExecutionId",
+      label: "原执行 ID",
+      type: "input",
+      placeholder: "查询该执行的重试记录"
+    },
+    {
       prop: "classMethod",
       label: "调用方法",
       type: "select",
@@ -490,7 +517,13 @@ export function useOperationLog(_tableRef?: Ref) {
         !route.query.traceId &&
         !form.traceId &&
         !route.query.taskName &&
-        !route.query.status
+        !route.query.status &&
+        !route.query.triggerType &&
+        !route.query.parentExecutionId &&
+        !route.query.taskCode &&
+        !form.taskCode &&
+        !form.parentExecutionId &&
+        !form.triggerType
       )
         return;
       Object.assign(form, {
@@ -499,7 +532,7 @@ export function useOperationLog(_tableRef?: Ref) {
         status: String(route.query.status || ""),
         current: 1,
         classMethod: "",
-        triggerType: "",
+        ...sourceFilters(),
         timeRange: queryRange(),
         traceId: String(route.query.traceId || "")
       });

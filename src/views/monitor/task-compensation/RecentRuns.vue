@@ -15,9 +15,11 @@ import {
   type TaskMetadata
 } from "@/api/task";
 import { resultData, getErrorMessage } from "@/utils/error";
-import { isRunning, runLabel } from "./runs";
+import { isRunning, runLabel, DAILY_CODE, REPAIR_CODE } from "./runs";
 const props = defineProps<{ tasks: TaskMetadata[] }>();
 const router = useRouter();
+const emit = defineEmits<{ inventoryChanged: [] }>();
+let inventoryVersion = "";
 const list = ref<CompensationRun[]>([]);
 const expanded = ref(false),
   busy = ref(false),
@@ -37,7 +39,15 @@ async function refresh() {
   try {
     const data = resultData(await getCompensationRuns());
     if (id !== seq) return;
+    if (!Array.isArray(data)) throw new Error("最近执行记录不可用");
     list.value = data;
+    const latest = data.find(
+      row => row.ended && [REPAIR_CODE, DAILY_CODE].includes(row.code)
+    );
+    if (latest && latest.id !== inventoryVersion) {
+      inventoryVersion = latest.id;
+      emit("inventoryChanged");
+    }
     error.value = "";
   } catch (e) {
     if (id === seq) error.value = getErrorMessage(e, "最近执行记录不可用");
@@ -70,8 +80,30 @@ defineExpose({
 <template>
   <section class="runs">
     <div class="row">
-      <b>最近补偿</b><span v-if="active">{{ active }} 项进行中</span>
-      <span v-else>本次服务启动后最多保留 20 条，历史可查任务日志</span>
+      <b>最近补偿</b>
+      <el-button
+        link
+        type="primary"
+        @click="
+          router.push({
+            path: '/log/operation',
+            query: { triggerType: 'MANUAL' }
+          })
+        "
+        >手动执行历史</el-button
+      >
+      <el-button
+        link
+        type="primary"
+        @click="
+          router.push({
+            path: '/log/operation',
+            query: { triggerType: 'RETRY' }
+          })
+        "
+        >重试历史</el-button
+      ><span v-if="active">{{ active }} 项进行中</span>
+      <span v-else>本次启动后保留最近 20 条，历史仅含已写入任务日志的执行</span>
       <el-button link type="primary" :loading="busy" @click="refresh"
         >刷新结果</el-button
       >
@@ -86,11 +118,13 @@ defineExpose({
         :type="
           !run.ended
             ? 'info'
-            : run.status === 'SUCCESS'
-              ? 'success'
-              : run.status === 'PARTIAL_SUCCESS'
-                ? 'warning'
-                : 'danger'
+            : run.status === 'SKIPPED'
+              ? 'info'
+              : run.status === 'SUCCESS'
+                ? 'success'
+                : run.status === 'PARTIAL_SUCCESS'
+                  ? 'warning'
+                  : 'danger'
         "
         >{{ runLabel(run) }}</el-tag
       >

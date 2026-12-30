@@ -281,6 +281,7 @@ type TaskMonthlyTrend = {
 };
 
 type FailTaskDetail = {
+  taskCode?: string;
   executionId?: string;
   taskName: string;
   status: string;
@@ -290,6 +291,7 @@ type FailTaskDetail = {
 };
 
 export type ImageArchive = {
+  taskCode?: string;
   executionId?: string;
   taskName: string;
   startTime: string;
@@ -320,6 +322,7 @@ type AnalyticsTaskOverview = {
 };
 
 type PartialTaskDetail = {
+  taskCode?: string;
   totalCount?: number;
   failedCount?: number;
   skippedCount?: number;

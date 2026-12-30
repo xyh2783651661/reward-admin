@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
+import {
+  compensationRoute,
+  REPAIR_CODE,
+  DAILY_CODE
+} from "../../task-compensation/runs";
 import { useTableViewport } from "@/hooks/useTableViewport";
 import { useOperationLog as useRole } from "./hook";
 import { getTaskLogDetailActionText } from "./status";
@@ -14,6 +20,7 @@ defineOptions({
 });
 
 const { tableRef, tableHeight, pager } = useTableViewport();
+const router = useRouter();
 
 const {
   form,
@@ -40,6 +47,33 @@ function handleSearch() {
 
 <template>
   <div class="main">
+    <div
+      v-if="form.taskCode || form.parentExecutionId || form.triggerType"
+      class="source-filter"
+    >
+      <el-tag v-if="form.taskCode">任务码 {{ form.taskCode }}</el-tag>
+      <el-tag v-if="form.parentExecutionId"
+        >原执行 {{ form.parentExecutionId }}</el-tag
+      >
+      <el-tag v-if="form.triggerType">{{
+        form.triggerType === "RETRY"
+          ? "失败重试"
+          : form.triggerType === "MANUAL"
+            ? "手动执行"
+            : form.triggerType
+      }}</el-tag>
+      <el-button
+        link
+        type="primary"
+        @click="
+          form.taskCode = '';
+          form.triggerType = '';
+          form.parentExecutionId = '';
+          handleSearch();
+        "
+        >清除来源筛选</el-button
+      >
+    </div>
     <ReSearchBar
       v-model="form"
       :fields="searchFields"
@@ -92,6 +126,52 @@ function handleSearch() {
             >
               {{ getTaskLogDetailActionText(row.status, row.success) }}
             </el-button>
+            <el-button
+              v-if="row.parentExecutionId"
+              link
+              @click="
+                router.push({
+                  path: '/log/operation',
+                  query: { executionId: row.parentExecutionId }
+                })
+              "
+              >原执行</el-button
+            >
+            <template
+              v-if="
+                row.executionId &&
+                row.taskCode &&
+                ['FAILED', 'TIMEOUT', 'PARTIAL_SUCCESS'].includes(row.status)
+              "
+            >
+              <el-button
+                v-perms="'monitor:taskCompensation:trigger'"
+                link
+                type="warning"
+                @click="
+                  router.push(compensationRoute(row.taskCode, row.executionId))
+                "
+                >{{
+                  [REPAIR_CODE, DAILY_CODE].includes(row.taskCode)
+                    ? "核对库存"
+                    : "去补偿"
+                }}</el-button
+              >
+              <el-button
+                link
+                @click="
+                  router.push({
+                    path: '/log/operation',
+                    query: {
+                      taskCode: row.taskCode,
+                      parentExecutionId: row.executionId,
+                      triggerType: 'RETRY'
+                    }
+                  })
+                "
+                >重试记录</el-button
+              >
+            </template>
           </template>
         </pure-table>
       </template>
@@ -100,6 +180,14 @@ function handleSearch() {
 </template>
 
 <style lang="scss" scoped>
+.source-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
 :deep(.el-dropdown-menu__item i) {
   margin: 0;
 }
