@@ -92,7 +92,6 @@ function handleSearch() {
           /></template>
           <template #operation="{ row }">
             <el-button
-              v-if="row.hasDetail"
               class="reset-margin outline-hidden!"
               link
               type="primary"
@@ -100,7 +99,7 @@ function handleSearch() {
               :icon="useRenderIcon(View)"
               @click="onDetail(row)"
             >
-              详情
+              {{ row.metadataOnly ? "审计" : row.hasDetail ? "详情" : "摘要" }}
             </el-button>
           </template>
         </pure-table>

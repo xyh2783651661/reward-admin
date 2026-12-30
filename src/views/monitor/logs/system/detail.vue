@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { hasPerms } from "@/utils/auth";
+import { canLookupTrace, payloadTabs, type Payload } from "./diagnostics";
+import TracePanel from "./TracePanel.vue";
 import { useRouter } from "vue-router";
 import ReJsonField from "@/components/ReJsonField/index.vue";
 import {
@@ -16,18 +19,23 @@ import {
 defineOptions({ name: "SystemLogDetail" });
 
 const router = useRouter();
+const emit = defineEmits<{ close: [] }>();
+const aiPath = "/monitor/ai-call-records";
+const canOpenAi = computed(() =>
+  router.getRoutes().some(route => route.path === aiPath)
+);
 
 /**
  * 跨页联动：同一 traceId 跳转到 AI 调用记录。
  * 仅当存在 traceId 时可用，避免伪造关联。
  */
-function goAiCallRecords() {
+async function goAiCallRecords() {
   const traceId = item.value.traceId;
   if (!traceId) return;
-  router.push({ path: "/monitor/ai-call-records", query: { traceId } });
+  if (!(await router.push({ path: aiPath, query: { traceId } }))) emit("close");
 }
 
-interface SystemLogDetailItem {
+interface SystemLogDetailItem extends Payload {
   ip?: string;
   ipLocation?: string;
   osType?: string;
@@ -45,14 +53,7 @@ interface SystemLogDetailItem {
   timeCost?: number;
   uri?: string;
   traceId?: string;
-  responseHeaders?: unknown;
-  responseBody?: unknown;
-  requestHeaders?: unknown;
-  requestBody?: unknown;
   success?: boolean;
-  exceptionType?: unknown;
-  exceptionMessage?: unknown;
-  exceptionStackTrace?: unknown;
 }
 
 const props = withDefaults(
@@ -65,7 +66,7 @@ const props = withDefaults(
 );
 
 const item = computed<SystemLogDetailItem>(() => props.data?.[0] ?? {});
-const activeTab = ref("responseBody");
+const activeTab = ref("");
 
 const title = computed(() =>
   [item.value.module, item.value.action].filter(Boolean).join(" · ")
@@ -117,49 +118,23 @@ const operatorFields = computed<DetailFieldItem[]>(() => [
   { label: "浏览器类型", value: item.value.browserType }
 ]);
 
-const payloadTabs = computed(() => {
-  const list = [
-    { title: "响应体", name: "responseBody", data: item.value.responseBody },
-    {
-      title: "响应头",
-      name: "responseHeaders",
-      data: item.value.responseHeaders
-    },
-    { title: "请求体", name: "requestBody", data: item.value.requestBody },
-    { title: "请求头", name: "requestHeaders", data: item.value.requestHeaders }
-  ];
-
-  if (!item.value.success) {
-    list.push(
-      {
-        title: "异常类型",
-        name: "exceptionType",
-        data: item.value.exceptionType
-      },
-      {
-        title: "异常信息",
-        name: "exceptionMessage",
-        data: item.value.exceptionMessage
-      },
-      {
-        title: "异常堆栈",
-        name: "exceptionStackTrace",
-        data: item.value.exceptionStackTrace
-      }
-    );
-  }
-
-  return list;
-});
+const tabs = computed(() => payloadTabs(item.value));
+watch(
+  tabs,
+  value => {
+    activeTab.value = value[0]?.name ?? "";
+  },
+  { immediate: true }
+);
 </script>
 
 <template>
   <DetailPage>
-    <DetailHeader :title="title || '系统日志'">
+    <DetailHeader :title="title || '访问日志'">
       <template #tags>
         <ReStatusTag :active="!!item.success" preset="result" effect="light" />
         <el-button
-          v-if="item.traceId"
+          v-if="item.traceId && canOpenAi"
           size="small"
           type="primary"
           text
@@ -174,8 +149,25 @@ const payloadTabs = computed(() => {
       </template>
     </DetailHeader>
 
-    <DetailSummary :items="summaryItems" />
+    <DetailSummary class="log-summary" :items="summaryItems" />
 
+    <el-alert
+      v-if="item.metadataOnly"
+      type="info"
+      show-icon
+      :closable="false"
+      title="仅展示审计信息"
+      description="该接口涉及敏感业务，已隐藏参数、返回值、请求与响应内容及异常原文。"
+    />
+    <TracePanel
+      v-if="
+        item.traceId &&
+        canLookupTrace(item.traceId) &&
+        hasPerms('log:trace:view')
+      "
+      :key="item.traceId"
+      :trace-id="item.traceId"
+    />
     <div class="log-info-grid">
       <DetailSection title="请求信息">
         <DetailFields :items="requestFields" :min-column-width="200" />
@@ -185,16 +177,25 @@ const payloadTabs = computed(() => {
       </DetailSection>
     </div>
 
-    <DetailSection title="请求 / 响应数据" flush>
+    <DetailSection
+      v-if="tabs.length"
+      :title="item.metadataOnly ? '异常类别' : '排障数据'"
+      :description="
+        item.metadataOnly
+          ? ''
+          : '敏感字段已脱敏，方法返回值与 HTTP 正文分开展示。'
+      "
+      flush
+    >
       <el-tabs v-model="activeTab" class="log-tabs">
         <el-tab-pane
-          v-for="tab in payloadTabs"
+          v-for="tab in tabs"
           :key="tab.name"
           :name="tab.name"
           :label="tab.title"
           lazy
         >
-          <el-scrollbar max-height="calc(100vh - 420px)">
+          <el-scrollbar max-height="max(200px, calc(100vh - 420px))">
             <div class="log-payload">
               <ReJsonField :data="tab.data" readonly :deep="3" />
             </div>
@@ -202,6 +203,13 @@ const payloadTabs = computed(() => {
         </el-tab-pane>
       </el-tabs>
     </DetailSection>
+    <el-alert
+      v-else-if="!item.metadataOnly"
+      :closable="false"
+      show-icon
+      type="info"
+      title="仅有请求摘要，未采集正文或明细已清理。"
+    />
   </DetailPage>
 </template>
 
@@ -225,6 +233,14 @@ const payloadTabs = computed(() => {
 
 .log-payload {
   padding: 16px;
+}
+
+@media (width <= 550px) {
+  .log-summary :deep(.detail-summary__value) {
+    font-size: 16px;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (width <= 1000px) {

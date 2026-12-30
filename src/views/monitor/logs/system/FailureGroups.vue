@@ -199,14 +199,9 @@ function back() {
           />
           <el-table-column label="明细" width="86" fixed="right"
             ><template #default="{ row }">
-              <el-button
-                v-if="row.hasDetail"
-                link
-                type="primary"
-                @click="$emit('detail', row)"
-                >详情</el-button
-              >
-              <span v-else class="note">无明细</span>
+              <el-button link type="primary" @click="$emit('detail', row)">{{
+                row.metadataOnly ? "审计" : row.hasDetail ? "详情" : "摘要"
+              }}</el-button>
             </template></el-table-column
           >
         </el-table>

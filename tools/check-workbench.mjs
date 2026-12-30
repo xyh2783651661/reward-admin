@@ -543,3 +543,57 @@ test("调整父级时排除自身、后代和按钮，保留原始菜单树", ()
   assert.deepEqual(parentOptions(data)[1].children[0].children, []);
   assert.equal(data[1].children[0].children.length, 1);
 });
+
+test("访问日志按实际内容选首个标签，敏感接口只显示异常类别", () => {
+  const { payloadTabs } = load("views/monitor/logs/system/diagnostics.ts");
+  const row = {
+    responseBody: {},
+    methodResult: false,
+    methodParams: [],
+    requestHeaders: { x: 1 },
+    exceptionType: "BusinessException",
+    exceptionMessage: "failed"
+  };
+  assert.deepEqual(
+    payloadTabs(row).map(t => t.name),
+    ["exceptionMessage", "exceptionType", "methodResult", "requestHeaders"]
+  );
+  assert.deepEqual(
+    payloadTabs({ ...row, metadataOnly: true }).map(t => t.name),
+    ["exceptionType"]
+  );
+  assert.deepEqual(payloadTabs({ metadataOnly: true, methodResult: 0 }), []);
+  assert.equal(payloadTabs({ methodResult: 0 })[0].data, 0);
+  assert.equal(
+    payloadTabs({ responseBody: { parsed: 0 } })[0].title,
+    "HTTP 响应体"
+  );
+});
+
+test("同一链路按来源分组并拒绝串号、残缺数据和非法路径", () => {
+  const { traceGroups, canLookupTrace } = load(
+    "views/monitor/logs/system/diagnostics.ts"
+  );
+  const id = "demo-01";
+  for (const candidate of ["../api", "a?b", "", "x".repeat(65)])
+    assert.equal(canLookupTrace(candidate), false);
+  assert.equal(canLookupTrace(id), true);
+  const data = {
+    traceId: id,
+    accessLogs: [{ uri: "/one", success: false, timeCost: 0 }],
+    taskLogs: [{ status: "PARTIAL_SUCCESS" }],
+    aiCallRecords: [],
+    fetchRecords: [],
+    briefs: []
+  };
+  const groups = traceGroups(data, id);
+  assert.deepEqual(
+    groups.map(g => g.title),
+    ["访问请求", "任务执行"]
+  );
+  assert.equal(groups[0].rows[0].failed, true);
+  assert.equal(groups[0].rows[0].info, "0 ms");
+  assert.equal(groups[1].rows[0].status, "部分成功");
+  assert.throws(() => traceGroups(data, "other"), /不匹配/);
+  assert.throws(() => traceGroups({ ...data, briefs: null }, id), /不完整/);
+});

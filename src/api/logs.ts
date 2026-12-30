@@ -90,7 +90,7 @@ export const exportAccessLogsList = (data?: object) => {
 export const getTraceDetail = (traceId: string | number) => {
   return http.request<ApiResult<Record<string, any>>>(
     "get",
-    `/api/traces/${traceId}`
+    `/api/traces/${encodeURIComponent(traceId)}`
   );
 };
 
