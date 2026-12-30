@@ -415,3 +415,54 @@ test("清理保持进行中的下载，注销终止请求且迟到的响应不�
   first.prepared({ size: 3 });
   assert.deepEqual(h.transfers.value, []);
 });
+
+test("任务成功率排除未执行记录，超时与普通失败分开下钻", () => {
+  const { taskTotals, statusCounts, issueStatus, completedRate } = load(
+    "views/analytics/task/outcomes.ts"
+  );
+  const stats = {
+    totalTasks: 20,
+    successCount: 6,
+    partialCount: 2,
+    failCount: 2,
+    timeoutCount: 1,
+    lockedCount: 10
+  };
+  assert.deepEqual(taskTotals(stats), { count: 10, rate: 60 });
+  assert.equal(completedRate({ success: 0, fail: 0, partial: 0 }), null);
+  assert.equal(completedRate({ success: 3, total: 5 }), null);
+  const counts = Object.fromEntries(
+    statusCounts(stats).map(item => [item.status, item.count])
+  );
+  assert.equal(counts.TIMEOUT, 1);
+  assert.equal(counts.FAILED, 1);
+  assert.equal(
+    Object.values(counts).reduce((total, n) => total + n, 0),
+    20
+  );
+  assert.equal(
+    issueStatus({ fail: 1, partial: 2, timeout: 0 }),
+    "PARTIAL_SUCCESS"
+  );
+  assert.equal(issueStatus({ fail: 2, partial: 0, timeout: 2 }), "TIMEOUT");
+});
+test("历史成功记录也能呈现归档缺口，未知不计为零", () => {
+  const { archiveGap, businessIssues } = load(
+    "views/analytics/task/outcomes.ts"
+  );
+  const row = { targetCount: 10, downloadedCount: 10, status: "SUCCESS" };
+  assert.equal(archiveGap(row), null);
+  assert.equal(archiveGap({ ...row, archivedCount: 0 }), 10);
+  assert.equal(archiveGap({ ...row, archivedCount: 6 }), 4);
+  assert.equal(archiveGap({ ...row, archivedCount: 10 }), 0);
+  assert.equal(
+    businessIssues({
+      failedCount: 3,
+      totalCount: 8,
+      skippedCount: 2,
+      pushFailedCount: 1,
+      failedStepCount: 0
+    }),
+    "业务失败 3 / 8 · 跳过 2 · 推送失败 1"
+  );
+});

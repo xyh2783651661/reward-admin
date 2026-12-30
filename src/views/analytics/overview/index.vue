@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taskTotals, completed, completedRate } from "../task/outcomes";
 import { computed, ref } from "vue";
 import {
   getAnalyticsAccessOverview,
@@ -180,8 +181,8 @@ const leadTone = computed(() => {
 const aiSuccessRate = computed(() =>
   ai.data.value?.totalCalls ? ai.data.value.successRate : null
 );
-const taskSuccessRate = computed(() =>
-  task.data.value?.totalTasks ? task.data.value.successRate : null
+const taskSuccessRate = computed(
+  () => taskTotals(task.data.value)?.rate ?? null
 );
 const effectiveSpark = computed(
   () => access.data.value?.dailyTrend.map(i => i.effective) ?? []
@@ -191,10 +192,7 @@ const aiSuccessSpark = computed(
     ai.data.value?.monthlyTrend.map(i => ratioPercent(i.success, i.total)) ?? []
 );
 const taskSuccessSpark = computed(
-  () =>
-    task.data.value?.monthlyTrend.map(i =>
-      i.total > 0 ? i.successRate : null
-    ) ?? []
+  () => task.data.value?.monthlyTrend.map(completedRate) ?? []
 );
 
 // ==================== 主趋势：系统访问量 ====================
@@ -365,11 +363,11 @@ const trendDefs = computed<TrendDef[]>(() => {
       },
       {
         module: "任务执行",
-        label: "成功率",
+        label: "已完成任务成功率",
         kind: "rate",
         badWhen: "down",
-        values: v.map(i => ratioPercent(i.success, i.total)),
-        volumes: v.map(i => i.total)
+        values: v.map(completedRate),
+        volumes: v.map(i => completed(i) ?? 0)
       },
       {
         module: "任务执行",
@@ -594,14 +592,14 @@ const findingRules = Object.values(FINDING_RULES).join("；");
           />
           <Readout
             size="lead"
-            label="任务成功率"
+            label="已完成任务成功率"
             kind="percent"
             :value="taskSuccessRate"
             :tone="successRateTone(taskSuccessRate)"
             :spark="taskSuccessSpark"
             :caption="
               task.data.value
-                ? `${formatNumber(task.data.value.totalTasks)} 次执行 · 部分成功 ${formatNumber(task.data.value.partialCount)} 次`
+                ? `${formatNumber(taskTotals(task.data.value)?.count ?? 0)} 次已完成 · 部分成功 ${formatNumber(task.data.value.partialCount)} 次`
                 : ''
             "
           />

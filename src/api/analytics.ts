@@ -260,6 +260,7 @@ export function getAnalyticsAccessLatency(range = 30, uri?: string) {
 // ==================== 任务执行分析 ====================
 
 type TaskStats = {
+  timeout?: number;
   taskName: string;
   total: number;
   success: number;
@@ -270,6 +271,8 @@ type TaskStats = {
 };
 
 type TaskMonthlyTrend = {
+  fail?: number;
+  partial?: number;
   month: string;
   total: number;
   success: number;
@@ -286,7 +289,24 @@ type FailTaskDetail = {
   exception: string;
 };
 
+export type ImageArchive = {
+  executionId?: string;
+  taskName: string;
+  startTime: string;
+  status: string;
+  targetCount?: number | null;
+  downloadedCount?: number | null;
+  archivedCount?: number | null;
+};
+
 type AnalyticsTaskOverview = {
+  recentImageArchives?: ImageArchive[];
+  timeoutCount?: number;
+  lockedCount?: number;
+  skippedCount?: number;
+  cancelledCount?: number;
+  runningCount?: number;
+  waitingCount?: number;
   totalTasks: number;
   successCount: number;
   failCount: number;
@@ -300,6 +320,11 @@ type AnalyticsTaskOverview = {
 };
 
 type PartialTaskDetail = {
+  totalCount?: number;
+  failedCount?: number;
+  skippedCount?: number;
+  pushFailedCount?: number;
+  firstFailedStep?: string;
   executionId?: string;
   taskName: string;
   startTime: string;

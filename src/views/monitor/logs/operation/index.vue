@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { useTableViewport } from "@/hooks/useTableViewport";
 import { useOperationLog as useRole } from "./hook";
 import { getTaskLogDetailActionText } from "./status";
 import { PureTableBar } from "@/components/RePureTableBar";
@@ -13,7 +13,7 @@ defineOptions({
   name: "OperationLog"
 });
 
-const tableRef = ref();
+const { tableRef, tableHeight, pager } = useTableViewport();
 
 const {
   form,
@@ -70,11 +70,10 @@ function handleSearch() {
           table-layout="auto"
           :loading="loading"
           :size="size"
-          adaptive
-          :adaptiveConfig="{ offsetBottom: 108 }"
+          :height="tableHeight"
           :data="dataList"
           :columns="dynamicColumns"
-          :pagination="{ ...pagination, size }"
+          :pagination="{ ...pagination, ...pager, size }"
           :header-cell-style="{
             background: 'var(--el-fill-color-light)',
             color: 'var(--el-text-color-primary)'

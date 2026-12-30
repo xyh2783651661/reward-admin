@@ -11,6 +11,15 @@ import {
   type AnalyticsContentOverview,
   type AnalyticsImageConsumption
 } from "@/api/analytics";
+import TaskOutcomes from "./TaskOutcomes.vue";
+import {
+  taskTotals,
+  completed,
+  completedRate,
+  businessIssues,
+  issueStatus
+} from "./outcomes";
+import { getTaskLogStatusMeta } from "@/views/monitor/logs/operation/status";
 import AnalyticsPage from "../components/AnalyticsPage.vue";
 import AnalyticsPageHeader from "../components/AnalyticsPageHeader.vue";
 import AnalyticsState from "../components/AnalyticsState.vue";
@@ -76,8 +85,8 @@ const image = useAnalyticsQuery<AnalyticsImageConsumption>(
   { errorLabel: "加载图片消费数据失败" }
 );
 
-const taskSuccessRate = computed(() =>
-  task.data.value?.totalTasks ? task.data.value.successRate : null
+const taskSuccessRate = computed(
+  () => taskTotals(task.data.value)?.rate ?? null
 );
 const publishSuccessRate = computed(() =>
   publish.data.value?.totalPackages
@@ -131,15 +140,18 @@ interface ParsedStep {
 }
 
 const partialRows = computed(() =>
-  (task.data.value?.partialTasks ?? []).map(t => {
+  (task.data.value?.partialTasks ?? []).map((t, index) => {
     let steps: ParsedStep[] = [];
     try {
       const parsed = JSON.parse(t.detail ?? "[]");
-      if (Array.isArray(parsed)) steps = parsed as ParsedStep[];
+      if (Array.isArray(parsed))
+        steps = parsed.filter(
+          step => step && typeof step === "object"
+        ) as ParsedStep[];
     } catch {
       steps = [];
     }
-    return { ...t, steps };
+    return { ...t, steps, key: t.executionId || String(index) };
   })
 );
 
@@ -148,21 +160,23 @@ const taskInsights = computed<Finding[]>(() => {
   if (!d) return [];
   const list: Finding[] = [];
   for (const t of d.taskStats ?? []) {
-    if (t.total < 5 || t.successRate >= 90) continue;
+    const count = completed(t);
+    const rate = completedRate(t);
+    if (!count || count < 5 || rate == null || rate >= 90) continue;
+    const status = issueStatus(t);
     list.push({
-      level: t.successRate < 70 ? "critical" : "warning",
+      level: rate < 70 ? "critical" : "warning",
       title: `任务「${t.taskName}」成功率偏低`,
-      evidence: `${scope.value}执行 ${formatNumber(t.total)} 次，成功 ${formatNumber(t.success)}、失败 ${formatNumber(t.fail)}、部分成功 ${formatNumber(t.partial)}，成功率 ${formatPercent(t.successRate)}（阈值 90% / 70%，样本 ≥ 5）`,
-      actionLabel: "查看任务日志",
-      onAction: () =>
-        onFailTaskClick({ taskName: t.taskName, status: "FAILED" })
+      evidence: `${scope.value}已完成 ${formatNumber(count)} 次，成功 ${formatNumber(t.success)}、失败 ${formatNumber(t.fail)}、部分成功 ${formatNumber(t.partial)}，成功率 ${formatPercent(rate)}（阈值 90% / 70%，样本 ≥ 5）`,
+      actionLabel: "查看" + getTaskLogStatusMeta(status).label + "日志",
+      onAction: () => onFailTaskClick({ taskName: t.taskName, status })
     });
   }
   if (d.partialCount > 0) {
     list.push({
       level: "info",
       title: `${formatNumber(d.partialCount)} 次任务仅部分成功`,
-      evidence: "部分步骤失败但整体未中断，详见下方「部分成功任务」的步骤明细"
+      evidence: "可在「部分成功任务」中核对业务失败、推送失败和步骤明细"
     });
   }
   return list;
@@ -180,24 +194,38 @@ const taskTrendOption = computed(() => {
         color: SEMANTIC.primary
       },
       {
-        name: "未成功",
+        name: "部分成功",
         stack: "run",
-        data: t.map(i => i.total - i.success),
+        data: t.map(i => i.partial ?? null),
+        color: SEMANTIC.warning
+      },
+      {
+        name: "失败含超时",
+        stack: "run",
+        data: t.map(i => i.fail ?? null),
         color: SEMANTIC.negative
+      },
+      {
+        name: "其他状态",
+        stack: "run",
+        data: t.map(i => i.total - (completed(i) ?? i.success)),
+        color: SEMANTIC.neutral
       },
       {
         name: "成功率",
         type: "line",
         rightAxis: true,
-        data: t.map(i => i.successRate),
-        color: SEMANTIC.warning
+        data: t.map(completedRate),
+        color: SEMANTIC.positive
       }
     ],
     leftAxis: { name: "次" },
     rightAxis: { name: "成功率", max: 100, formatter: v => `${v}%` },
     tooltipFormatters: {
       成功: v => `${formatNumber(v)} 次`,
-      未成功: v => `${formatNumber(v)} 次`,
+      部分成功: v => `${formatNumber(v)} 次`,
+      失败含超时: v => `${formatNumber(v)} 次`,
+      其他状态: v => `${formatNumber(v)} 次`,
       成功率: v => formatPercent(v)
     },
     tooltipNote: i => {
@@ -611,33 +639,33 @@ const packageTrendOption = computed(() => {
             :has-data="!!task.data.value"
             @retry="task.load"
           />
-          <AnalyticsNote title="口径与不可用说明">
-            当前接口把成功、失败与部分成功分开统计并可下钻失败任务；尚未提供「未获锁」单独计数与按任务的重试历史聚合，页面不推算。
+          <AnalyticsNote title="统计口径">
+            成功率只统计已完成的任务，分母为成功、部分成功、失败和超时的总数。点击下方状态可查看本周期日志。
           </AnalyticsNote>
           <template v-if="task.data.value">
             <LeadStrip>
               <Readout
                 size="lead"
-                label="总执行"
+                label="任务记录"
                 :value="task.data.value.totalTasks"
                 :spark="task.data.value.monthlyTrend?.map(i => i.total)"
                 :caption="scope"
               />
               <Readout
                 size="lead"
-                label="成功率"
+                label="已完成任务成功率"
                 kind="percent"
                 :value="taskSuccessRate"
                 :tone="successRateTone(taskSuccessRate)"
-                :spark="task.data.value.monthlyTrend?.map(i => i.successRate)"
-                :caption="`失败 ${formatNumber(task.data.value.failCount)} 次`"
+                :spark="task.data.value.monthlyTrend?.map(completedRate)"
+                :caption="`已完成 ${formatNumber(taskTotals(task.data.value)?.count ?? 0)} 次 · 失败含超时 ${formatNumber(task.data.value.failCount)} 次`"
               />
               <Readout
                 size="lead"
                 label="部分成功"
                 :value="task.data.value.partialCount"
                 :tone="task.data.value.partialCount > 0 ? 'warning' : 'neutral'"
-                hint="部分步骤失败但整体未中断的执行"
+                hint="部分业务或步骤失败，或发生降级"
               />
               <Readout
                 size="lead"
@@ -646,6 +674,7 @@ const packageTrendOption = computed(() => {
                 :value="task.data.value.avgCostMs"
               />
             </LeadStrip>
+            <TaskOutcomes :data="task.data.value" @logs="onFailTaskClick" />
             <FindingsSection
               :items="taskInsights"
               rules="任务成功率 < 90%（样本 ≥ 5）；存在部分成功任务"
@@ -653,7 +682,7 @@ const packageTrendOption = computed(() => {
 
             <ChartCard
               title="月度执行趋势"
-              description="成功与未成功堆叠为总执行量，折线为成功率"
+              description="柱形按状态展示任务记录，折线仅统计已完成任务的成功率"
               :scope="scope"
               :option="taskTrendOption"
               :height="300"
@@ -685,8 +714,8 @@ const packageTrendOption = computed(() => {
                 />
                 <el-table-column
                   prop="fail"
-                  label="失败"
-                  width="80"
+                  label="失败含超时"
+                  width="105"
                   align="right"
                 />
                 <el-table-column
@@ -695,12 +724,14 @@ const packageTrendOption = computed(() => {
                   width="90"
                   align="right"
                 />
-                <el-table-column label="成功率" width="170">
+                <el-table-column label="已完成任务成功率" width="170">
                   <template #default="{ row }">
                     <RateBar
-                      :value="row.successRate"
-                      :tone="successRateTone(row.successRate)"
+                      v-if="completed(row)"
+                      :value="completedRate(row) ?? 0"
+                      :tone="successRateTone(completedRate(row))"
                     />
+                    <span v-else>无已完成任务</span>
                   </template>
                 </el-table-column>
                 <el-table-column label="平均耗时" width="100" align="right">
@@ -714,10 +745,10 @@ const packageTrendOption = computed(() => {
             <ChartCard
               v-if="partialRows.length"
               title="部分成功任务"
-              description="展开查看每个步骤的执行结果"
+              description="最近 10 次部分成功记录。业务计数与失败步骤分别统计，展开查看步骤。"
               :scope="scope"
             >
-              <DataTable :data="partialRows" row-key="startTime">
+              <DataTable :data="partialRows" row-key="key">
                 <el-table-column type="expand">
                   <template #default="{ row }">
                     <div class="task-steps">
@@ -731,12 +762,15 @@ const packageTrendOption = computed(() => {
                         <el-table-column label="状态" width="110">
                           <template #default="{ row: step }">
                             <el-tag
-                              :type="step.success ? 'success' : 'danger'"
+                              :type="
+                                getTaskLogStatusMeta(step.status, step.success)
+                                  .tag
+                              "
                               size="small"
                             >
                               {{
-                                step.status ??
-                                (step.success ? "SUCCESS" : "FAILED")
+                                getTaskLogStatusMeta(step.status, step.success)
+                                  .label
                               }}
                             </el-tag>
                           </template>
@@ -760,6 +794,23 @@ const packageTrendOption = computed(() => {
                   </template>
                 </el-table-column>
                 <el-table-column prop="taskName" label="任务" min-width="180" />
+                <el-table-column label="业务结果" min-width="200">
+                  <template #default="{ row }">{{
+                    businessIssues(row)
+                  }}</template>
+                </el-table-column>
+                <el-table-column label="失败步骤" min-width="160">
+                  <template #default="{ row }">
+                    <span v-if="!row.totalStepCount">无步骤记录</span>
+                    <span
+                      v-else
+                      :class="{ 'text-negative': row.failedStepCount > 0 }"
+                    >
+                      {{ row.failedStepCount }} / {{ row.totalStepCount }}
+                      {{ row.failedStepCount ? row.firstFailedStep : "" }}
+                    </span>
+                  </template>
+                </el-table-column>
                 <el-table-column
                   prop="startTime"
                   label="开始时间"
@@ -781,23 +832,6 @@ const packageTrendOption = computed(() => {
                       >执行日志</el-button
                     ></template
                   >
-                </el-table-column>
-                <el-table-column
-                  label="失败 / 总步骤"
-                  width="130"
-                  align="right"
-                >
-                  <template #default="{ row }">
-                    <span
-                      :class="
-                        row.failedStepCount > 0
-                          ? 'text-negative'
-                          : 'text-positive'
-                      "
-                    >
-                      {{ row.failedStepCount }} / {{ row.totalStepCount }}
-                    </span>
-                  </template>
                 </el-table-column>
               </DataTable>
             </ChartCard>
