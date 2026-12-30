@@ -193,3 +193,20 @@ export const getGeoProviderDropdownOptions = <T = Record<string, any>>() => {
     "/api/geo-providers/dropdown-options"
   );
 };
+
+export interface CityDatabaseStatus {
+  loaded: boolean;
+  enabled: boolean;
+  source?: string;
+  databaseType?: string;
+  buildTime?: string;
+  loadedAt?: string;
+  sizeBytes: number;
+  lastProblem?: string;
+}
+
+export const getCityDatabase = () =>
+  http.request<ApiResult<CityDatabaseStatus>>(
+    "get",
+    "/api/geo-providers/ip-database"
+  );

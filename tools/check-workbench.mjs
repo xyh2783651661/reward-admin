@@ -502,3 +502,28 @@ test("异常执行带原执行 ID 进入补偿，图片缺口仅定位库存预�
   );
   assert.match(runLabel({ status: "SKIPPED", ended: 42 }), /跳过/);
 });
+
+test("定位率排除本地与缺失地址，未知、无样本和接口缺项有不同展示", () => {
+  const { locationRate, validQuality, locationScope } = load(
+    "views/monitor/logs/system/location.ts"
+  );
+  const q = {
+    startTime: "2026-12-01 08:00:00",
+    endTime: "2026-12-02 08:00:00",
+    located: 3,
+    unknown: 1,
+    local: 20,
+    missing: 30
+  };
+  assert.equal(locationRate(q), "75.0%");
+  assert.equal(locationRate({ ...q, located: 0, unknown: 0 }), "—");
+  assert.equal(locationRate({ ...q, located: 0 }), "0.0%");
+  assert.equal(locationRate({ ...q, located: 10000 }), ">99.9%");
+  assert.equal(validQuality({ ...q, missing: undefined }), false);
+  assert.equal(validQuality({ ...q, unknown: -1 }), false);
+  assert.deepEqual(locationScope(q, "UNKNOWN"), {
+    current: 1,
+    locationStatus: "UNKNOWN",
+    requestTime: [q.startTime, q.endTime]
+  });
+});

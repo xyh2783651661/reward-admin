@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ProviderHealthShell from "../provider-health-shared/ProviderHealthShell.vue";
+import CityDatabase from "./CityDatabase.vue";
 import ProviderStatus from "./components/provider-status.vue";
 import CheckRecord from "./components/check-record.vue";
 import AlertRecord from "./components/alert-record.vue";
@@ -16,5 +17,6 @@ defineOptions({ name: "GeoProviderHealth" });
     :check-component="CheckRecord"
     :alert-component="AlertRecord"
     pool-aware
-  />
+    ><CityDatabase
+  /></ProviderHealthShell>
 </template>

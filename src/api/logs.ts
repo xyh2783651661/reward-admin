@@ -399,3 +399,18 @@ export const downloadLogExport = (job: LogExport) =>
   requestDownload("get", exportsPath + "/" + job.id + "/download", {
     zip: job.parts > 1
   });
+
+export interface LocationQuality {
+  startTime: string;
+  endTime: string;
+  located: number;
+  unknown: number;
+  local: number;
+  missing: number;
+}
+
+export const getAccessLocationQuality = () =>
+  http.request<ApiResult<LocationQuality>>(
+    "get",
+    "/api/access-logs/location-quality"
+  );

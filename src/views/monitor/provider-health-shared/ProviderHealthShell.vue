@@ -89,6 +89,7 @@ const alertRecordKey = computed(
         返回服务状态
       </el-button>
     </header>
+    <slot />
 
     <div
       v-if="activeProvider && activeTab !== 'status' && activeTab !== 'trend'"

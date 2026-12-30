@@ -5,6 +5,8 @@ import { PureTableBar } from "@/components/RePureTableBar";
 import ReSearchBar from "@/components/ReSearchBar/index.vue";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 
+import LocationQuality from "./LocationQuality.vue";
+import { useTableViewport } from "@/hooks/useTableViewport";
 import FailureGroups from "./FailureGroups.vue";
 import ReTableEmpty from "@/components/ReTableEmpty/index.vue";
 import View from "~icons/ep/view";
@@ -14,7 +16,7 @@ defineOptions({
   name: "SystemLog"
 });
 
-const tableRef = ref();
+const { tableRef, tableHeight, pager } = useTableViewport();
 const groups = ref<InstanceType<typeof FailureGroups>>();
 
 const {
@@ -28,6 +30,7 @@ const {
   onSearch,
   onDetail,
   resetForm,
+  showLocations,
   handleSizeChange,
   handleCellDblclick,
   handleCurrentChange
@@ -41,6 +44,12 @@ function handleSearch() {
 
 <template>
   <div class="main">
+    <LocationQuality
+      :status="form.locationStatus"
+      :range="form.requestTime"
+      @inspect="showLocations"
+      @clear="resetForm(null)"
+    />
     <ReSearchBar
       v-model="form"
       :fields="searchFields"
@@ -66,11 +75,10 @@ function handleSearch() {
           table-layout="fixed"
           :loading="loading"
           :size="size"
-          adaptive
-          :adaptiveConfig="{ offsetBottom: 108 }"
+          :height="tableHeight"
           :data="dataList"
           :columns="dynamicColumns"
-          :pagination="{ ...pagination, size }"
+          :pagination="{ ...pagination, ...pager, size }"
           :header-cell-style="{
             background: 'var(--el-fill-color-light)',
             color: 'var(--el-text-color-primary)'

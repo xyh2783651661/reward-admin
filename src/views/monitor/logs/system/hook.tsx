@@ -16,6 +16,8 @@ import {
   getAccessLogsFilterOptions
 } from "@/api/system";
 import { getAccessLogOptions } from "@/api/logs";
+import { locationOptions, locationScope } from "./location";
+import type { LocationQuality } from "@/api/logs";
 import Info from "~icons/ri/question-line";
 
 export function useSystemLog(_tableRef: Ref) {
@@ -30,6 +32,8 @@ export function useSystemLog(_tableRef: Ref) {
     module: "",
     method: "",
     uri: queryText("uri"),
+    ip: queryText("ip"),
+    locationStatus: "",
     ipLocation: queryText("ipLocation"),
     browserType: "",
     description: "",
@@ -316,15 +320,24 @@ export function useSystemLog(_tableRef: Ref) {
     }
   }
 
-  const resetForm = formEl => {
-    if (!formEl) return;
-    formEl.resetFields();
+  const clearFilters = () => {
     // 收起时高级字段已卸载，必须同步清除其查询值。
     for (const key of Object.keys(form)) {
       if (!["current", "size", "requestTime"].includes(key)) form[key] = "";
     }
     form.requestTime = [];
     form.current = 1;
+  };
+
+  const resetForm = formEl => {
+    formEl?.resetFields();
+    clearFilters();
+    onSearch();
+  };
+
+  const showLocations = (data: LocationQuality, status: string) => {
+    clearFilters();
+    Object.assign(form, locationScope(data, status));
     onSearch();
   };
 
@@ -333,7 +346,7 @@ export function useSystemLog(_tableRef: Ref) {
     return (list ?? []).map(v => ({ label: v, value: v }));
   }
 
-  // 搜索区字段配置：16 项，常显 3 项 + 展开/收起
+  // 搜索区常显 3 项，其余可展开。
   const searchFields = computed<SearchField[]>(() => {
     const opts = filterOptions.value;
     return [
@@ -351,6 +364,18 @@ export function useSystemLog(_tableRef: Ref) {
         label: "请求接口",
         type: "input",
         placeholder: "请输入请求接口"
+      },
+      {
+        prop: "ip",
+        label: "来源 IP",
+        type: "input",
+        placeholder: "精确匹配 IPv4 或 IPv6"
+      },
+      {
+        prop: "locationStatus",
+        label: "定位状态",
+        type: "select",
+        options: [...locationOptions]
       },
       {
         prop: "method",
@@ -455,6 +480,7 @@ export function useSystemLog(_tableRef: Ref) {
     onSearch,
     onDetail,
     resetForm,
+    showLocations,
     handleSizeChange,
     handleCellDblclick,
     handleCurrentChange
