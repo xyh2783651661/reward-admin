@@ -4,6 +4,7 @@ import { transformI18n } from "@/plugins/i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ref, watch, onMounted, toRaw } from "vue";
 import { getParentPaths, findRouteByPath } from "@/router/utils";
+import { navGroupTitleOf } from "@/router/navigation";
 import { useMultiTagsStoreHook } from "@/store/modules/multiTags";
 
 const route = useRoute();
@@ -59,9 +60,31 @@ const getBreadcrumb = (): void => {
     }
   });
 
-  levelList.value = matched.filter(
+  const crumbs = matched.filter(
     item => item?.meta && item?.meta.title !== false
   );
+
+  // 面包屑与侧边栏保持同一套业务分组：用 IA 分组替换后端原分组
+  const groupTitle = navGroupTitleOf(router.currentRoute.value.path);
+  const groupHead = groupTitle
+    ? crumbs.find(item => item?.children?.length)
+    : undefined;
+  if (groupHead && crumbs.length > 1) {
+    crumbs.splice(0, crumbs.indexOf(groupHead) + 1, {
+      path: `/nav-group/${groupTitle}`,
+      meta: { title: groupTitle },
+      redirect: undefined,
+      noLink: true
+    });
+  } else if (groupTitle && crumbs.length === 1) {
+    crumbs.unshift({
+      path: `/nav-group/${groupTitle}`,
+      meta: { title: groupTitle },
+      noLink: true
+    });
+  }
+
+  levelList.value = crumbs;
 };
 
 const handleLink = item => {
@@ -112,7 +135,8 @@ watch(
         :key="item.path"
         class="inline! items-stretch!"
       >
-        <a @click.prevent="handleLink(item)">
+        <span v-if="item.noLink">{{ transformI18n(item.meta.title) }}</span>
+        <a v-else @click.prevent="handleLink(item)">
           {{ transformI18n(item.meta.title) }}
         </a>
       </el-breadcrumb-item>

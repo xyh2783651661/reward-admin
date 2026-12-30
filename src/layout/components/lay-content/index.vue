@@ -2,6 +2,7 @@
 import { useI18n } from "vue-i18n";
 import LayFrame from "../lay-frame/index.vue";
 import LayFooter from "../lay-footer/index.vue";
+import RelatedTabs from "./RelatedTabs.vue";
 import { useTags } from "@/layout/hooks/useTag";
 import { useGlobal, isNumber } from "@pureadmin/utils";
 import BackTopIcon from "@/assets/svg/back_top.svg?component";
@@ -139,6 +140,7 @@ const transitionMain = defineComponent({
                 <BackTopIcon />
               </el-backtop>
               <div class="grow">
+                <RelatedTabs />
                 <transitionMain :route="route">
                   <keep-alive
                     v-if="isKeepAlive"
@@ -163,6 +165,7 @@ const transitionMain = defineComponent({
               <LayFooter v-if="!hideFooter" />
             </el-scrollbar>
             <div v-else class="grow">
+              <RelatedTabs />
               <transitionMain :route="route">
                 <keep-alive
                   v-if="isKeepAlive"
