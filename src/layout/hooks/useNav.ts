@@ -140,7 +140,12 @@ export function useNav() {
 
   /** 获取`logo` */
   function getLogo() {
-    return new URL("/logo.svg", import.meta.url).href;
+    return new URL("/logo.svg?v=20261231", import.meta.url).href;
+  }
+
+  /** 获取深色背景适配`logo` */
+  function getDarkLogo() {
+    return new URL("/logo-dark.svg?v=20261231", import.meta.url).href;
   }
 
   return {
@@ -163,6 +168,7 @@ export function useNav() {
     handleResize,
     resolvePath,
     getLogo,
+    getDarkLogo,
     isCollapse,
     pureApp,
     username,

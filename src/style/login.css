@@ -39,8 +39,10 @@
 }
 
 .avatar {
-  width: 350px;
-  height: 80px;
+  display: block;
+  width: 76px;
+  height: 76px;
+  margin: 0 auto 6px;
 }
 
 .login-form h2 {
@@ -72,8 +74,8 @@
   }
 
   .avatar {
-    width: 280px;
-    height: 80px;
+    width: 68px;
+    height: 68px;
   }
 }
 

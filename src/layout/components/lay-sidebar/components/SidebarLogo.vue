@@ -6,7 +6,7 @@ defineProps({
   collapse: Boolean
 });
 
-const { title, getLogo } = useNav();
+const { title, getLogo, getDarkLogo } = useNav();
 </script>
 
 <template>
@@ -19,7 +19,16 @@ const { title, getLogo } = useNav();
         class="sidebar-logo-link"
         :to="getTopMenu()?.path ?? '/'"
       >
-        <img :src="getLogo()" alt="logo" />
+        <img
+          class="brand-logo brand-logo-light"
+          :src="getLogo()"
+          alt="Reward"
+        />
+        <img
+          class="brand-logo brand-logo-dark"
+          :src="getDarkLogo()"
+          alt="Reward"
+        />
         <span class="sidebar-title">{{ title }}</span>
       </router-link>
       <router-link
@@ -29,7 +38,16 @@ const { title, getLogo } = useNav();
         class="sidebar-logo-link"
         :to="getTopMenu()?.path ?? '/'"
       >
-        <img :src="getLogo()" alt="logo" />
+        <img
+          class="brand-logo brand-logo-light"
+          :src="getLogo()"
+          alt="Reward"
+        />
+        <img
+          class="brand-logo brand-logo-dark"
+          :src="getDarkLogo()"
+          alt="Reward"
+        />
         <span class="sidebar-title">{{ title }}</span>
       </router-link>
     </transition>
@@ -48,11 +66,18 @@ const { title, getLogo } = useNav();
     flex-wrap: nowrap;
     align-items: center;
     height: 100%;
-    padding-left: 10px;
+    padding-left: 11px;
 
-    img {
+    .brand-logo {
       display: inline-block;
+      flex-shrink: 0;
+      width: 32px;
       height: 32px;
+      object-fit: contain;
+    }
+
+    .brand-logo-dark {
+      display: none;
     }
 
     .sidebar-title {
@@ -68,5 +93,19 @@ const { title, getLogo } = useNav();
       white-space: nowrap;
     }
   }
+}
+
+:global(html.dark) .sidebar-logo-container .brand-logo-light,
+:global(html[data-theme]:not([data-theme="light"]))
+  .sidebar-logo-container
+  .brand-logo-light {
+  display: none;
+}
+
+:global(html.dark) .sidebar-logo-container .brand-logo-dark,
+:global(html[data-theme]:not([data-theme="light"]))
+  .sidebar-logo-container
+  .brand-logo-dark {
+  display: inline-block;
 }
 </style>

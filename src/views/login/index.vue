@@ -214,6 +214,16 @@ useEventListener(document, "keydown", ({ code }) => {
   padding: 0;
 }
 
+:global(html.dark) .avatar :deep(path[fill="#4F46E5"]),
+:global(html.dark) .avatar :deep(path[fill="#4f46e5"]) {
+  fill: #6366f1;
+}
+
+:global(html.dark) .avatar :deep(path[fill="#10B981"]),
+:global(html.dark) .avatar :deep(path[fill="#10b981"]) {
+  fill: #34d399;
+}
+
 .translation {
   ::v-deep(.el-dropdown-menu__item) {
     padding: 5px 40px;

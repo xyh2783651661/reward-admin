@@ -31,6 +31,7 @@ const {
   logout,
   onPanel,
   getLogo,
+  getDarkLogo,
   username,
   userAvatar,
   backTopMenu,
@@ -60,7 +61,12 @@ onMounted(() => {
     class="horizontal-header"
   >
     <div v-if="showLogo" class="horizontal-header-left" @click="backTopMenu">
-      <img :src="getLogo()" alt="logo" />
+      <img class="brand-logo brand-logo-light" :src="getLogo()" alt="Reward" />
+      <img
+        class="brand-logo brand-logo-dark"
+        :src="getDarkLogo()"
+        alt="Reward"
+      />
       <span>{{ title }}</span>
     </div>
     <el-menu

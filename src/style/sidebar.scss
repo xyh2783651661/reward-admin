@@ -415,7 +415,14 @@
 
       img {
         display: inline-block;
+        flex-shrink: 0;
+        width: 32px;
         height: 32px;
+        object-fit: contain;
+      }
+
+      .brand-logo-dark {
+        display: none;
       }
 
       span {
@@ -713,4 +720,20 @@ body[layout="mix"] {
       }
     }
   }
+}
+
+html.dark .horizontal-header .horizontal-header-left .brand-logo-light,
+html[data-theme]:not([data-theme="light"])
+  .horizontal-header
+  .horizontal-header-left
+  .brand-logo-light {
+  display: none;
+}
+
+html.dark .horizontal-header .horizontal-header-left .brand-logo-dark,
+html[data-theme]:not([data-theme="light"])
+  .horizontal-header
+  .horizontal-header-left
+  .brand-logo-dark {
+  display: inline-block;
 }
