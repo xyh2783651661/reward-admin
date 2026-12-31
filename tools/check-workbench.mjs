@@ -714,3 +714,48 @@ test("下钻保留服务端截止秒，日期格式非法时不生成错误时�
   assert.equal(dayWindow(day)[1], "2026-12-30 23:59:59");
   assert.deepEqual(dayWindow({ ...day, startDate: "2026-11-31" }), []);
 });
+
+test("后台用户保留不可用角色的标记，编辑其他资料不重复提交绑定", () => {
+  const { roleLabel, sameRoles } = load("views/permission/user/utils/roles.ts");
+  const roles = [
+    { id: 4, roleName: "教学运营", status: 1 },
+    { id: 5, roleName: "旧角色", status: 0 }
+  ];
+  assert.deepEqual(roleLabel(4, roles), { label: "教学运营", active: true });
+  assert.match(roleLabel(5, roles).label, /停用/);
+  assert.equal(roleLabel(8, roles).active, false);
+  assert.equal(sameRoles([4, 5], [5, 4]), true);
+  assert.equal(sameRoles([4, 5], [4]), false);
+  assert.equal(sameRoles([4], []), false);
+});
+
+test("登录允许生成的强口令和存量口令，只拒绝空输入", () => {
+  const { loginRules } = load("views/login/utils/rule.ts", {
+    vue,
+    "@/plugins/i18n": { $t: k => k, transformI18n: k => k }
+  });
+  const { generatePassword, validPassword } = load(
+    "utils/managedPassword.ts",
+    {},
+    { crypto: globalThis.crypto }
+  );
+  const password = generatePassword();
+  assert.equal(validPassword(password), true);
+  assert.ok(password.length > 18);
+  const check = value => {
+    let result = "pending";
+    loginRules.password[0].validator({}, value, error => {
+      result = error;
+    });
+    return result;
+  };
+  for (const value of [
+    password,
+    "A" + "x".repeat(70) + "1",
+    "旧版口令3",
+    "已有口令中可含空格 3"
+  ])
+    assert.equal(check(value), undefined);
+  for (const value of ["", "   ", null, undefined])
+    assert.ok(check(value) instanceof Error);
+});

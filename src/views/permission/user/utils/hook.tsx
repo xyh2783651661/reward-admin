@@ -1,7 +1,8 @@
 import { validPassword, passwordHint } from "@/utils/managedPassword";
 import { hasPerms } from "@/utils/auth";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
-import { getErrorMessage } from "@/utils/error";
+import { roleLabel, sameRoles } from "./roles";
+import { getErrorMessage, resultData } from "@/utils/error";
 import { RA_DIALOG_WIDTH } from "@/constants";
 import editForm from "../form.vue";
 import pwdForm from "../pwd-form.vue";
@@ -67,10 +68,15 @@ export function useUser() {
         return (
           <div class="flex flex-wrap justify-center gap-1">
             {roleIds.map(roleId => {
-              const role = roleOptions.value.find(item => item.id === roleId);
+              const role = roleLabel(roleId, roleOptions.value);
               return (
-                <el-tag key={roleId} size="small" effect="plain">
-                  {role?.roleName ?? "角色 " + roleId}
+                <el-tag
+                  key={roleId}
+                  size="small"
+                  effect="plain"
+                  type={role.active ? "primary" : "info"}
+                >
+                  {role.label}
                 </el-tag>
               );
             })}
@@ -96,9 +102,9 @@ export function useUser() {
     const searchId = ++latestSearchId;
     loading.value = true;
     try {
-      const [{ data }, { data: roles }] = await Promise.all([
-        getUserPage(form),
-        getRoleAll()
+      const [data, roles] = await Promise.all([
+        getUserPage(form).then(result => resultData(result)),
+        getRoleAll().then(result => resultData(result))
       ]);
       if (searchId !== latestSearchId) return;
       roleOptions.value = roles ?? [];
@@ -106,9 +112,13 @@ export function useUser() {
       pagination.total = data.total;
       pagination.pageSize = data.size;
       pagination.currentPage = data.current;
-    } catch {
+    } catch (error) {
       if (searchId !== latestSearchId) return;
       dataList.value = [];
+      pagination.total = 0;
+      message(getErrorMessage(error, "读取用户及角色失败，请重试"), {
+        type: "error"
+      });
     } finally {
       if (searchId === latestSearchId) loading.value = false;
     }
@@ -176,6 +186,7 @@ export function useUser() {
       };
     }
 
+    const originalRoles = [...(formInline.roleIds ?? [])];
     addDialog({
       title: `${title}用户`,
       props: {
@@ -196,7 +207,7 @@ export function useUser() {
         }),
       beforeSure: async (done, { options, closeLoading }) => {
         const FormRef = formRef.value?.getRef();
-        const curData = options.props.formInline as SysUserReq;
+        const curData = { ...(options.props.formInline as SysUserReq) };
 
         if (!FormRef) {
           closeLoading();
@@ -210,7 +221,10 @@ export function useUser() {
           }
 
           try {
-            if (!hasPerms("permission:user:assign-roles"))
+            if (
+              !hasPerms("permission:user:assign-roles") ||
+              (isEdit && sameRoles(originalRoles, curData.roleIds ?? []))
+            )
               delete curData.roleIds;
             const result = isEdit
               ? await updateUser(curData)

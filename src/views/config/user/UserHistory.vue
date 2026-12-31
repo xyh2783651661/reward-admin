@@ -21,7 +21,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const id = props.user.id;
-const canRead = hasPerms("analytics:data:view");
+const canRead =
+  hasPerms("analytics:reward:view") || hasPerms("analytics:data:view");
 const canBind = hasPerms("config:wechat-identity:list");
 const history = ref<AnalyticsRewardOverview>();
 const bindings = ref<WeChatIdentityRow[]>();
@@ -65,7 +66,7 @@ function visit(path: string) {
       <h3>{{ user.nickName || "未命名用户" }} · ID {{ id }}</h3>
       <span>注册来源 {{ user.registerSource || "未记录" }}</span>
       <h4>成绩与奖励</h4>
-      <p v-if="!canRead">需授予成绩分析读取权限。</p>
+      <p v-if="!canRead">需授予「学习成绩轨迹」页面的查看权限。</p>
       <el-button v-else-if="historyError" @click="loadHistory"
         >读取失败，重试</el-button
       >
@@ -75,6 +76,9 @@ function visit(path: string) {
           {{ history.totalExams }} 场考试 ·
           {{ history.totalRewards }} 条奖励记录
           <el-button
+            v-if="
+              router.getRoutes().some(r => r.path === '/analytics/reward/index')
+            "
             link
             type="primary"
             @click="visit('/analytics/reward/index')"

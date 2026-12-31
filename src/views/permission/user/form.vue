@@ -7,6 +7,7 @@ import {
 } from "@/utils/managedPassword";
 import { ReSelect, type SelectOption } from "@/components/ReSelect";
 import { computed, ref } from "vue";
+import { roleLabel } from "./utils/roles";
 import { formRules } from "./utils/rule";
 import type { FormProps } from "./utils/types";
 
@@ -27,12 +28,16 @@ const props = withDefaults(defineProps<FormProps>(), {
 
 const ruleFormRef = ref();
 const newFormInline = ref(props.formInline);
-const roleOptions = computed<SelectOption[]>(() =>
-  (props.roleOptions ?? []).map(role => ({
-    value: role.id,
-    label: role.roleName
-  }))
-);
+const roleOptions = computed<SelectOption[]>(() => {
+  const active = props.roleOptions.filter(role => role.status !== 0);
+  const inactive = (newFormInline.value.roleIds ?? []).filter(
+    id => !roleLabel(id, active).active
+  );
+  return [
+    ...active.map(role => ({ value: role.id, label: role.roleName })),
+    ...inactive.map(id => ({ value: id, label: roleLabel(id, active).label }))
+  ];
+});
 
 function getRef() {
   return ruleFormRef.value;

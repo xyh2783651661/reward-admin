@@ -165,6 +165,7 @@ useEventListener(document, "keydown", ({ code }) => {
               >
                 <el-input
                   v-model="ruleForm.username"
+                  autocomplete="username"
                   clearable
                   :placeholder="t('login.pureUsername')"
                   :prefix-icon="useRenderIcon(User)"
@@ -176,6 +177,7 @@ useEventListener(document, "keydown", ({ code }) => {
               <el-form-item prop="password">
                 <el-input
                   v-model="ruleForm.password"
+                  autocomplete="current-password"
                   clearable
                   show-password
                   :placeholder="t('login.purePassword')"
