@@ -70,6 +70,7 @@ const set: setType = reactive({
 function setTheme(layoutModel: string) {
   window.document.body.setAttribute("layout", layoutModel);
   $storage.layout = {
+    ...$storage.layout,
     layout: `${layoutModel}`,
     theme: $storage.layout?.theme,
     darkMode: $storage.layout?.darkMode,

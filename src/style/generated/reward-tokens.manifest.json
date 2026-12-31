@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "sourceRepo": "reward-brand",
+  "targetRepo": "reward-admin",
+  "designSystemVersion": "2.0.0",
+  "tokensSourceSha256": "df801d95f06cf384d553e7a9d8c73ae364c5d8584744774dc2f7c5aa442b6dd4",
+  "artifacts": {
+    "src/style/generated/reward-tokens.css": {
+      "sourceArtifact": "generated/css/reward-tokens.css",
+      "sha256": "7f686e2d779a92cf5c785a7d1a56792771f5f0bf51f6f9a7a940b0ef75769d3c",
+      "bytes": 13954
+    },
+    "src/style/generated/reward-tokens.ts": {
+      "sourceArtifact": "generated/ts/reward-tokens.ts",
+      "sha256": "b5a9a82db33f02f19962271ac0ae4e9d9feb17e46b361b112e0849254698b328",
+      "bytes": 10182
+    }
+  }
+}

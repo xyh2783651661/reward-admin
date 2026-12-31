@@ -1,26 +1,44 @@
 import type { Tone } from "./format";
+import {
+  REWARD_DATAVIZ_SERIES_LIGHT,
+  REWARD_TOKENS,
+  getRewardDatavizTokens,
+  getRewardSeriesPalette
+} from "@/style/generated/reward-tokens";
 
-/** 分类色板：克制、可在白/暗底上区分，数量不超过 6 */
-export const PALETTE = [
-  "#2563eb",
-  "#14b8a6",
-  "#f59e0b",
-  "#8b5cf6",
-  "#64748b",
-  "#ec4899"
-];
+function isDarkMode(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
+/** 分类色板（源自 reward-brand SSOT）：克制、高区分度 */
+export const PALETTE: string[] = [...REWARD_DATAVIZ_SERIES_LIGHT.slice(0, 6)];
 
 export const SEMANTIC = {
-  primary: "#2563eb",
-  positive: "#10b981",
-  warning: "#f59e0b",
-  negative: "#ef4444",
-  neutral: "#94a3b8",
-  muted: "#cbd5e1"
+  primary: REWARD_TOKENS.light.dataviz.scoreTrend,
+  positive: REWARD_TOKENS.light.dataviz.growth,
+  warning: REWARD_TOKENS.light.status.warning,
+  negative: REWARD_TOKENS.light.status.danger,
+  neutral: REWARD_TOKENS.light.dataviz.neutral,
+  muted: REWARD_TOKENS.light.border.strong
 } as const;
 
+export function getSemanticColors(dark = isDarkMode()) {
+  const dv = getRewardDatavizTokens(dark);
+  const st = dark ? REWARD_TOKENS.dark.status : REWARD_TOKENS.light.status;
+  return {
+    primary: dv.scoreTrend,
+    positive: dv.growth,
+    warning: st.warning,
+    negative: st.danger,
+    neutral: dv.neutral,
+    muted: dark
+      ? REWARD_TOKENS.dark.border.default
+      : REWARD_TOKENS.light.border.strong
+  };
+}
+
 export function toneColor(tone: Tone) {
-  return SEMANTIC[tone];
+  return getSemanticColors()[tone];
 }
 
 interface ThemeColors {
@@ -32,37 +50,71 @@ interface ThemeColors {
   overlay: string;
 }
 
-function readColors(): ThemeColors {
+function readColors(dark: boolean): ThemeColors {
   const style = getComputedStyle(document.documentElement);
+  const mode = dark ? REWARD_TOKENS.dark : REWARD_TOKENS.light;
   const get = (name: string, fallback: string) =>
     style.getPropertyValue(name).trim() || fallback;
   return {
-    primary: get("--el-text-color-primary", "#303133"),
-    regular: get("--el-text-color-regular", "#606266"),
-    secondary: get("--el-text-color-secondary", "#909399"),
-    border: get("--el-border-color", "#dcdfe6"),
-    split: get("--el-border-color-lighter", "#ebeef5"),
-    overlay: get("--el-bg-color-overlay", "#ffffff")
+    primary: get("--el-text-color-primary", mode.text.primary),
+    regular: get("--el-text-color-regular", mode.text.secondary),
+    secondary: get("--el-text-color-secondary", mode.text.muted),
+    border: get("--el-border-color", mode.border.default),
+    split: get("--el-border-color-lighter", mode.dataviz.splitLine),
+    overlay: get("--el-bg-color-overlay", mode.dataviz.tooltipBg)
   };
 }
 
+const LIGHT_TO_DARK_DATAVIZ: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
+  const lightSem = getSemanticColors(false);
+  const darkSem = getSemanticColors(true);
+  (Object.keys(lightSem) as Array<keyof typeof lightSem>).forEach(k => {
+    map[lightSem[k].toLowerCase()] = darkSem[k];
+  });
+  const lightSeries = getRewardSeriesPalette(false);
+  const darkSeries = getRewardSeriesPalette(true);
+  lightSeries.forEach((hex, idx) => {
+    map[hex.toLowerCase()] = darkSeries[idx];
+  });
+  return map;
+})();
+
 type AnyOption = Record<string, any>;
 
-/** Canvas 无法解析 CSS 变量，业务层用 "@text-primary" 这类令牌，渲染前统一替换 */
-function resolveTokens(node: any, c: ThemeColors): any {
+/**
+ * Canvas 无法解析 CSS 变量：
+ * - 业务层用 "@text-primary" / "@text-secondary" / "@heatmap-0..3" 令牌，渲染前按当前深浅色实时替换；
+ * - 深色模式下同时将静态传入的浅色 SEMANTIC / PALETTE 色值自动映射为对应的深色高对比色阶。
+ */
+function resolveTokens(node: any, c: ThemeColors, dark: boolean): any {
   if (typeof node === "string") {
     if (node === "@text-primary") return c.primary;
     if (node === "@text-secondary") return c.secondary;
+    if (node.startsWith("@heatmap-")) {
+      const dv = getRewardDatavizTokens(dark);
+      const idx = node.slice("@heatmap-".length);
+      if (idx === "0") return dv.heatmap0;
+      if (idx === "1") return dv.heatmap1;
+      if (idx === "2") return dv.heatmap2;
+      if (idx === "3") return dv.heatmap3;
+    }
+    if (dark && node.startsWith("#")) {
+      const mapped = LIGHT_TO_DARK_DATAVIZ[node.toLowerCase()];
+      if (mapped) return mapped;
+    }
     return node;
   }
-  if (Array.isArray(node)) return node.map(n => resolveTokens(n, c));
+  if (Array.isArray(node)) return node.map(n => resolveTokens(n, c, dark));
   if (
     node &&
     typeof node === "object" &&
     Object.getPrototypeOf(node) === Object.prototype
   ) {
     const out: AnyOption = {};
-    for (const key of Object.keys(node)) out[key] = resolveTokens(node[key], c);
+    for (const key of Object.keys(node)) {
+      out[key] = resolveTokens(node[key], c, dark);
+    }
     return out;
   }
   return node;
@@ -100,11 +152,12 @@ function decorateAxes(
  * 业务层只描述数据与语义，不再关心视觉细节；亮暗色切换时由图表组件重新调用。
  */
 export function applyTheme(rawOption: AnyOption): AnyOption {
-  const c = readColors();
-  const option = resolveTokens(rawOption, c);
+  const dark = isDarkMode();
+  const c = readColors(dark);
+  const option = resolveTokens(rawOption, c, dark);
   const hasLegend = !!option.legend;
   return {
-    color: PALETTE,
+    color: getRewardSeriesPalette(dark),
     animationDuration: 360,
     textStyle: { color: c.regular },
     grid: {
@@ -353,7 +406,9 @@ export interface RankingInput {
 export function rankingOption(input: RankingInput): AnyOption {
   const items = input.keepOrder
     ? input.items
-    : [...input.items].sort((a, b) => (a.value ?? Infinity) - (b.value ?? Infinity));
+    : [...input.items].sort(
+        (a, b) => (a.value ?? Infinity) - (b.value ?? Infinity)
+      );
   const hasNegative = items.some(i => i.value != null && i.value < 0);
   return {
     grid: {
@@ -379,7 +434,8 @@ export function rankingOption(input: RankingInput): AnyOption {
             {
               color: item.color ?? PALETTE[0],
               label: input.valueName,
-              value: item.value == null ? "暂无可比数据" : input.format(item.value)
+              value:
+                item.value == null ? "暂无可比数据" : input.format(item.value)
             }
           ],
           item.note
@@ -408,7 +464,8 @@ export function rankingOption(input: RankingInput): AnyOption {
           value: i.value,
           itemStyle: {
             color: i.color ?? PALETTE[0],
-            borderRadius: i.value == null || i.value >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3]
+            borderRadius:
+              i.value == null || i.value >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3]
           }
         })),
         label: {

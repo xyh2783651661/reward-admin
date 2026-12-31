@@ -1,8 +1,12 @@
 # 设计规范（Design System）
 
-本项目基于 Element Plus + pure-admin，在其主题变量之上补充一层 `--ra-*` 项目级 Token（定义于 `src/style/index.scss`）。新增 / 修改页面时一律使用 Token，不再写裸数值或裸色值。
+本项目基于 Element Plus + pure-admin，统一接入 `/Users/xyh/project/reward-brand` 跨端 Design System（`src/style/generated/reward-tokens.{css,ts}`），并在其之上维护 `--ra-*` 业务布局 Token（映射至 `--rw-*`，定义于 `src/style/index.scss`）。新增 / 修改页面时一律使用语义 Token，严禁直接手改 `src/style/generated/*` 或写裸色值。
 
 ## 1. 颜色
+
+- **默认品牌色（源自 `reward-brand` SSOT）**：浅色主色靛蓝 `#4F46E5` / 辅色翡翠绿 `#10B981`；深色交互主填充 `#6062EE`（严格 WCAG AA 4.69:1）/ 深色 Logo `#6366F1` / 辅色 `#34D399`。
+- **老用户主题缓存自动迁移**：由 `src/utils/themeMigration.ts` 在应用启动阶段一次性将旧默认 `#409EFF` 迁移至 `#4F46E5`，完整保留登录态、自定义预设主题与其他偏好。
+- **数据可视化（ECharts）**：统一使用 `src/views/analytics/utils/chartTheme.ts` 与 `getRewardDatavizTokens(isDark)`，按需从 `@/plugins/echarts` 导入并监听根元素 `class / data-theme / style` 变化。
 
 | 用途                             | 使用                                                              |
 | -------------------------------- | ----------------------------------------------------------------- |

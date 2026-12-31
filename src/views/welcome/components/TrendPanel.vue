@@ -12,6 +12,7 @@ import {
   watch
 } from "vue";
 import echarts from "@/plugins/echarts";
+import { getRewardDatavizTokens } from "@/style/generated/reward-tokens";
 import type { WorkbenchTrendData, WorkbenchTrendRange } from "@/api/workbench";
 import PanelCard from "@/components/PanelCard/index.vue";
 
@@ -146,13 +147,15 @@ function readCssVar(name: string, fallback: string) {
 function buildOption(index: number): EChartsOption {
   const row = rows.value[index];
   const isLast = index === rows.value.length - 1;
-  const text = readCssVar("--el-text-color-secondary", "#64748b");
-  const grid = readCssVar("--el-border-color-lighter", "#e5e7eb");
-  const color = readCssVar(row.cssColor, "#409eff");
-  const danger = readCssVar("--el-color-danger", "#f56c6c");
-  const tooltipBg = readCssVar("--el-bg-color-overlay", "#ffffff");
-  const tooltipText = readCssVar("--el-text-color-primary", "#303133");
-  const tooltipBorder = readCssVar("--el-border-color", "#dcdfe6");
+  const isDark = document.documentElement.classList.contains("dark");
+  const dv = getRewardDatavizTokens(isDark);
+  const text = readCssVar("--el-text-color-secondary", dv.axisLabel);
+  const grid = readCssVar("--el-border-color-lighter", dv.splitLine);
+  const color = readCssVar(row.cssColor, dv.series1);
+  const danger = readCssVar("--el-color-danger", dv.regression);
+  const tooltipBg = readCssVar("--el-bg-color-overlay", dv.tooltipBg);
+  const tooltipText = readCssVar("--el-text-color-primary", dv.tooltipText);
+  const tooltipBorder = readCssVar("--el-border-color", dv.tooltipBorder);
   const showFailRate = row.key === "aiCallCount" && hasFailRate.value;
 
   const series: EChartsOption["series"] = [
@@ -269,7 +272,7 @@ onMounted(() => {
   themeObserver = new MutationObserver(() => void render());
   themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class", "data-theme"]
+    attributeFilter: ["class", "data-theme", "style"]
   });
   void render();
 });

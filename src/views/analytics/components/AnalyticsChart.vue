@@ -33,11 +33,11 @@ onMounted(() => {
   // 容器从 display:none（未激活 Tab）变为可见、或窗口缩放时都会触发
   resizeObserver = new ResizeObserver(() => chart.value?.resize());
   resizeObserver.observe(el.value);
-  // 亮 / 暗色切换后重新套用主题色
+  // 亮 / 暗色或主色切换后重新套用主题色
   themeObserver = new MutationObserver(render);
   themeObserver.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class"]
+    attributeFilter: ["class", "data-theme", "style"]
   });
 });
 

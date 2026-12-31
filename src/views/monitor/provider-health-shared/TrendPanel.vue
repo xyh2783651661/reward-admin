@@ -409,7 +409,7 @@ dt,
 }
 
 .ok {
-  --tone: #20a38b;
+  --tone: var(--el-color-success);
 }
 
 .missing {

@@ -4,7 +4,7 @@ import Motion from "./utils/motion";
 import { useRouter } from "vue-router";
 import { message } from "@/utils/message";
 import { loginRules } from "./utils/rule";
-import { ref, reactive, toRaw } from "vue";
+import { ref, reactive } from "vue";
 import { debounce } from "@pureadmin/utils";
 import { useNav } from "@/layout/hooks/useNav";
 import { useEventListener } from "@vueuse/core";
@@ -13,7 +13,7 @@ import { $t, transformI18n } from "@/plugins/i18n";
 import { useLayout } from "@/layout/hooks/useLayout";
 import { useUserStoreHook } from "@/store/modules/user";
 import { initRouter, getTopMenu } from "@/router/utils";
-import { bg, avatar, illustration } from "./utils/static";
+import { avatar } from "./utils/static";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { useTranslationLang } from "@/layout/hooks/useTranslationLang";
 import { useDataThemeChange } from "@/layout/hooks/useDataThemeChange";
@@ -47,6 +47,10 @@ const ruleForm = reactive({
   username: "",
   password: ""
 });
+
+const onThemeToggle = () => {
+  dataThemeChange(dataTheme.value ? "dark" : "light");
+};
 
 const onLogin = async (formEl: FormInstance | undefined) => {
   if (!formEl || loading.value) return;
@@ -91,16 +95,16 @@ useEventListener(document, "keydown", ({ code }) => {
 </script>
 
 <template>
-  <div class="select-none">
-    <img :src="bg" class="wave" />
-    <div class="flex-c absolute right-5 top-3">
+  <div class="select-none login-page">
+    <div class="login-bg-mesh" aria-hidden="true" />
+    <div class="flex-c absolute right-5 top-3 z-10">
       <!-- 主题 -->
       <el-switch
         v-model="dataTheme"
         inline-prompt
         :active-icon="dayIcon"
         :inactive-icon="darkIcon"
-        @change="dataThemeChange"
+        @change="onThemeToggle"
       />
       <!-- 国际化 -->
       <el-dropdown trigger="click">
@@ -136,14 +140,36 @@ useEventListener(document, "keydown", ({ code }) => {
       </el-dropdown>
     </div>
     <div class="login-container">
-      <div class="img">
-        <component :is="toRaw(illustration)" />
+      <div class="login-hero">
+        <div class="login-hero__badge">
+          <span class="login-hero__dot" />
+          <span>Reward 统一管理中台</span>
+        </div>
+        <h1 class="login-hero__title">让每一次成长清晰可见</h1>
+        <p class="login-hero__desc">
+          集中管理学生奖励规则、多端学情洞察、AI 提示词服务与系统运行健康状态。
+        </p>
+        <div class="login-hero__pillars">
+          <div class="login-hero__pillar">
+            <span class="login-hero__pillar-k">奖励引擎</span>
+            <span class="login-hero__pillar-v">规则版本与激励分析</span>
+          </div>
+          <div class="login-hero__pillar">
+            <span class="login-hero__pillar-k">运营洞察</span>
+            <span class="login-hero__pillar-v">跨端指标下钻与追踪</span>
+          </div>
+          <div class="login-hero__pillar">
+            <span class="login-hero__pillar-k">服务监控</span>
+            <span class="login-hero__pillar-v">AI / 邮件 / 缓存巡检</span>
+          </div>
+        </div>
       </div>
       <div class="login-box">
         <div class="login-form">
           <avatar class="avatar" />
           <Motion>
             <h2 class="outline-hidden">{{ title }}</h2>
+            <p class="login-subtitle">管理员账号登录</p>
           </Motion>
 
           <el-form

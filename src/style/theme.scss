@@ -1,25 +1,25 @@
-/* 亮白色 */
+/* 亮白色（Reward 默认主题） */
 html[data-theme="light"] {
-  --pure-theme-sub-menu-active-text: #000000d9;
-  --pure-theme-menu-bg: #fff;
-  --pure-theme-menu-hover: #f6f6f6;
-  --pure-theme-sub-menu-bg: #fff;
-  --pure-theme-menu-text: rgb(0 0 0 / 60%);
-  --pure-theme-sidebar-logo: #fff;
-  --pure-theme-menu-title-hover: #000;
-  --pure-theme-menu-active-before: #4091f7;
+  --pure-theme-sub-menu-active-text: var(--rw-brand-primary);
+  --pure-theme-menu-bg: var(--rw-bg-surface);
+  --pure-theme-menu-hover: var(--rw-state-hover-bg);
+  --pure-theme-sub-menu-bg: var(--rw-bg-surface);
+  --pure-theme-menu-text: var(--rw-text-secondary);
+  --pure-theme-sidebar-logo: var(--rw-bg-surface);
+  --pure-theme-menu-title-hover: var(--rw-text-primary);
+  --pure-theme-menu-active-before: var(--rw-brand-primary);
 }
 
-/* 道奇蓝 */
+/* 靛蓝深色侧栏（Reward 暗色/深侧栏默认主题） */
 html[data-theme="default"] {
   --pure-theme-sub-menu-active-text: #fff;
-  --pure-theme-menu-bg: #001529;
-  --pure-theme-menu-hover: rgb(64 145 247 / 15%);
-  --pure-theme-sub-menu-bg: #0f0303;
-  --pure-theme-menu-text: rgb(254 254 254 / 65%);
-  --pure-theme-sidebar-logo: #002140;
+  --pure-theme-menu-bg: #0f172a;
+  --pure-theme-menu-hover: rgb(99 102 241 / 16%);
+  --pure-theme-sub-menu-bg: #172033;
+  --pure-theme-menu-text: rgb(226 232 240 / 72%);
+  --pure-theme-sidebar-logo: #0f172a;
   --pure-theme-menu-title-hover: #fff;
-  --pure-theme-menu-active-before: #4091f7;
+  --pure-theme-menu-active-before: #6366f1;
 }
 
 /* 深紫罗兰色 */

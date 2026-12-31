@@ -133,6 +133,7 @@ declare global {
     epThemeColor?: string;
     themeColor?: string;
     overallStyle?: string;
+    themeSchemaVersion?: string;
     showLogo?: boolean;
     showModel?: string;
     menuSearchHistory?: number;
@@ -154,6 +155,7 @@ declare global {
       epThemeColor?: string;
       themeColor?: string;
       overallStyle?: string;
+      themeSchemaVersion?: string;
     };
     configure: {
       grey?: boolean;

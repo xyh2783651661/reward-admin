@@ -390,13 +390,17 @@ const heatmapOption = computed(() => {
       bottom: 0,
       itemWidth: 12,
       itemHeight: 140,
-      inRange: { color: ["#eef2ff", "#a5b4fc", "#4f46e5", "#312e81"] }
+      inRange: {
+        color: ["@heatmap-0", "@heatmap-1", "@heatmap-2", "@heatmap-3"]
+      }
     },
     series: [
       {
         type: "heatmap",
         data: points.map(p => [p.hour, p.weekday - 1, p.count]),
-        emphasis: { itemStyle: { borderColor: "#fff", borderWidth: 1 } }
+        emphasis: {
+          itemStyle: { borderColor: "@text-primary", borderWidth: 1 }
+        }
       }
     ]
   };

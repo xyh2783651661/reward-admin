@@ -10,7 +10,10 @@ import {
   getRedisInfo,
   getCacheStatsHistory
 } from "@/api/system";
-import * as echarts from "echarts";
+import echarts from "@/plugins/echarts";
+import type { EChartsOption } from "echarts";
+import type { EChartsType } from "echarts/core";
+import { getRewardDatavizTokens } from "@/style/generated/reward-tokens";
 import type {
   CacheStats,
   CacheHealth,
@@ -56,7 +59,9 @@ export function useCacheMonitor() {
   const trendChartRef = ref<HTMLDivElement | null>(null);
   const trendLoading = ref(false);
   const trendDuration = ref("1h");
-  let trendChart: echarts.ECharts | null = null;
+  let trendChart: EChartsType | null = null;
+  let lastTrendData: any[] = [];
+  let themeObserver: MutationObserver | null = null;
 
   const durationOptions = [
     { label: "1小时", value: "1h" },
@@ -107,9 +112,9 @@ export function useCacheMonitor() {
   const hitRateColor = computed(() => {
     const v = stats.value?.hitRate;
     if (v == null) return "";
-    if (v >= 90) return "#67c23a";
-    if (v >= 70) return "#e6a23c";
-    return "#f56c6c";
+    if (v >= 90) return "var(--el-color-success)";
+    if (v >= 70) return "var(--el-color-warning)";
+    return "var(--el-color-danger)";
   });
 
   const memoryPercent = computed(() => {
@@ -132,9 +137,9 @@ export function useCacheMonitor() {
 
   const memoryColor = computed(() => {
     const p = memoryPercent.value;
-    if (p >= 90) return "#f56c6c";
-    if (p >= 70) return "#e6a23c";
-    return "#409eff";
+    if (p >= 90) return "var(--el-color-danger)";
+    if (p >= 70) return "var(--el-color-warning)";
+    return "var(--el-color-primary)";
   });
 
   const metricCards = computed<CacheMetricItem[]>(() => {
@@ -156,7 +161,7 @@ export function useCacheMonitor() {
         value: formatNumber(stats.value?.requestCount),
         sub: `命中 ${formatNumber(stats.value?.hitCount)} / 未命中 ${formatNumber(stats.value?.missCount)}`,
         icon: "ri:bar-chart-box-line",
-        color: "#7c5cfc",
+        color: "var(--rw-dataviz-series5)",
         description: "监控周期内累计缓存访问量"
       },
       {
@@ -278,10 +283,10 @@ export function useCacheMonitor() {
         const rate = ((row.hitCount / row.accessCount) * 100).toFixed(1);
         const color =
           Number(rate) >= 90
-            ? "#67c23a"
+            ? "var(--el-color-success)"
             : Number(rate) >= 70
-              ? "#e6a23c"
-              : "#f56c6c";
+              ? "var(--el-color-warning)"
+              : "var(--el-color-danger)";
         return <span style={{ color, fontWeight: 600 }}>{rate}%</span>;
       }
     }
@@ -520,10 +525,18 @@ export function useCacheMonitor() {
   /** 初始化趋势图 */
   function initTrendChart() {
     if (!trendChartRef.value || isUnmounted) return;
-    // 确保 DOM 元素已挂载
     if (!trendChartRef.value.isConnected) return;
     trendChart = echarts.init(trendChartRef.value);
-    updateTrendChart([]);
+    updateTrendChart(lastTrendData);
+    if (!themeObserver) {
+      themeObserver = new MutationObserver(() => {
+        updateTrendChart(lastTrendData);
+      });
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "data-theme", "style"]
+      });
+    }
   }
 
   /** 更新趋势图配置 */
@@ -536,6 +549,7 @@ export function useCacheMonitor() {
   }
 
   function updateTrendChart(data: any[]) {
+    lastTrendData = data;
     if (!trendChart || isUnmounted) return;
 
     const times = data.map(item => item.time);
@@ -545,18 +559,20 @@ export function useCacheMonitor() {
     );
     const requests = data.map(item => item.requestCount);
 
-    const textColor = cssVar("--el-text-color-secondary", "#909399");
-    const splitColor = cssVar("--el-border-color-lighter", "#ebeef5");
-    const overlayColor = cssVar("--el-bg-color-overlay", "#ffffff");
-    const primaryText = cssVar("--el-text-color-primary", "#303133");
+    const isDark = document.documentElement.classList.contains("dark");
+    const dv = getRewardDatavizTokens(isDark);
+    const textColor = cssVar("--el-text-color-secondary", dv.axisLabel);
+    const splitColor = cssVar("--el-border-color-lighter", dv.splitLine);
+    const overlayColor = cssVar("--el-bg-color-overlay", dv.tooltipBg);
+    const primaryText = cssVar("--el-text-color-primary", dv.tooltipText);
 
-    const hitColor = "#16a34a";
-    const memorySeriesColor = "#2563eb";
-    const requestColor = "#7c5cfc";
+    const hitColor = dv.growth;
+    const memorySeriesColor = dv.series1;
+    const requestColor = dv.series5;
 
     const axisLabel = { color: textColor, fontSize: 11 };
 
-    const option: echarts.EChartsOption = {
+    const option: EChartsOption = {
       tooltip: {
         trigger: "axis",
         backgroundColor: overlayColor,
@@ -823,6 +839,8 @@ export function useCacheMonitor() {
   onUnmounted(() => {
     isUnmounted = true;
     window.removeEventListener("resize", handleResize);
+    themeObserver?.disconnect();
+    themeObserver = null;
     if (trendChart) {
       trendChart.dispose();
       trendChart = null;

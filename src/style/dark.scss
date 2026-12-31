@@ -22,12 +22,17 @@ html.dark {
   .sidebar-logo-container,
   .horizontal-header .el-sub-menu__title,
   .horizontal-header .submenu-title-noDropdown {
-    background: var(--el-bg-color) !important;
+    background: var(--rw-bg-surface) !important;
+  }
+
+  .sidebar-container .el-sub-menu .el-menu,
+  .el-menu--popup {
+    background: var(--rw-bg-surface-subtle) !important;
   }
 
   .app-main,
   .app-main-nofixed-header {
-    background: #020409 !important;
+    background: var(--rw-bg-page) !important;
   }
 
   /* 标签页 */
@@ -155,15 +160,15 @@ html.dark {
 
   /* ReSegmented 组件 */
   .pure-segmented {
-    color: rgb(255 255 255 / 65%);
-    background-color: #000;
+    color: var(--rw-text-secondary);
+    background-color: var(--rw-bg-page);
 
     .pure-segmented-item-selected {
-      background-color: #1f1f1f;
+      background-color: var(--rw-bg-surface-elevated);
     }
 
     .pure-segmented-item-disabled {
-      color: rgb(255 255 255 / 25%);
+      color: var(--rw-text-disabled);
     }
   }
 

@@ -3,6 +3,8 @@ import { useI18n } from "vue-i18n";
 import { routerArrays } from "../types";
 import { useGlobal } from "@pureadmin/utils";
 import { useMultiTagsStore } from "@/store/modules/multiTags";
+import { REWARD_BRAND_PRIMARY } from "@/style/generated/reward-tokens";
+import { REWARD_THEME_SCHEMA_VERSION } from "@/utils/themeMigration";
 
 export function useLayout() {
   const { $storage, $config } = useGlobal<GlobalPropertiesApi>();
@@ -27,9 +29,10 @@ export function useLayout() {
         theme: $config?.Theme ?? "light",
         darkMode: $config?.DarkMode ?? false,
         sidebarStatus: $config?.SidebarStatus ?? true,
-        epThemeColor: $config?.EpThemeColor ?? "#409EFF",
+        epThemeColor: $config?.EpThemeColor ?? REWARD_BRAND_PRIMARY,
         themeColor: $config?.Theme ?? "light",
-        overallStyle: $config?.OverallStyle ?? "light"
+        overallStyle: $config?.OverallStyle ?? "light",
+        themeSchemaVersion: REWARD_THEME_SCHEMA_VERSION
       };
     }
     /** 灰色模式、色弱模式、隐藏标签页 */

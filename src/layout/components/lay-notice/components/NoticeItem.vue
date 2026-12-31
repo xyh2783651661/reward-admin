@@ -146,8 +146,8 @@ function handleMarkRead() {
   }
 
   &.is-unread {
-    background: rgb(64 158 255 / 7%);
-    border-color: rgb(64 158 255 / 14%);
+    background: var(--rw-brand-primary-soft);
+    border-color: var(--rw-brand-primary-border);
   }
 
   &.is-actionable {

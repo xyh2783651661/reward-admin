@@ -13,7 +13,8 @@ export default defineConfig([
     "*.d.ts",
     "public/*",
     "src/assets/**",
-    "src/**/iconfont/**"
+    "src/**/iconfont/**",
+    "src/style/generated/**"
   ]),
   {
     ...js.configs.recommended,

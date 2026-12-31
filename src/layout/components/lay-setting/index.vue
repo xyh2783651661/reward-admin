@@ -243,6 +243,7 @@ function setLayoutModel(layout: string) {
   layoutTheme.value.layout = layout;
   window.document.body.setAttribute("layout", layout);
   $storage.layout = {
+    ...$storage.layout,
     layout,
     theme: layoutTheme.value.theme,
     darkMode: $storage.layout?.darkMode,

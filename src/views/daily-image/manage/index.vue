@@ -1698,10 +1698,10 @@ function uploadStatusLabel(status: string) {
   width: 26px;
   height: 26px;
   padding: 0;
-  color: var(--el-text-color-primary);
+  color: var(--rw-text-primary);
   cursor: zoom-in;
-  background: rgb(255 255 255 / 90%);
-  border: none;
+  background: var(--rw-bg-surface-elevated);
+  border: 1px solid var(--rw-border-default);
   border-radius: var(--ra-radius-md);
   opacity: 0;
   transition:
@@ -1709,8 +1709,9 @@ function uploadStatusLabel(status: string) {
     background-color 0.15s ease;
 
   &:hover {
-    color: var(--el-color-primary);
-    background: #fff;
+    color: var(--rw-brand-on-primary);
+    background: var(--rw-brand-primary);
+    border-color: var(--rw-brand-primary);
   }
 
   &:focus-visible {
