@@ -15,6 +15,7 @@ interface AiCallRecordPageReq {
   bizType?: string;
   bizId?: string;
   model?: string;
+  routeScene?: string;
   templateName?: string;
   status?: AiCallRecordStatus | "";
   finishReason?: string;
@@ -34,6 +35,9 @@ interface AiCallRecordPageItem {
   model: string;
   /** 调用供应商（后端新字段，列表/详情权威字段） */
   provider?: string;
+  routeScene?: string;
+  routeReason?: string;
+  estimatedCny?: number;
   templateName: string;
   status: AiCallRecordStatus;
   operator: string;
@@ -60,10 +64,6 @@ interface AiCallRecordPageItem {
   fallbackTried?: string;
   /** 失败时的 Java 异常类全名（后端新字段） */
   exceptionClass?: string;
-  promptLength: number;
-  responseLength: number;
-  promptPreview: string;
-  responsePreview: string;
   createdTime: string;
   updatedTime: string;
 }
@@ -76,9 +76,10 @@ interface AiCallRecordDetail {
   model: string;
   /** 调用供应商（后端新字段，详情权威字段） */
   provider?: string;
+  routeScene?: string;
+  routeReason?: string;
+  estimatedCny?: number;
   templateName: string;
-  prompt: string;
-  response: string;
   costTimeMs?: number | null;
   promptTokens?: number | null;
   responseTokens?: number | null;
@@ -104,8 +105,6 @@ interface AiCallRecordDetail {
   fallbackTried?: string;
   /** 失败时的 Java 异常类全名（后端新字段） */
   exceptionClass?: string;
-  /** 失败时的异常堆栈摘要（后端新字段） */
-  stackTrace?: string;
   createdTime: string;
   updatedTime: string;
 }

@@ -118,7 +118,6 @@ interface CheckRecordItem {
   balanceAmount: number;
   balanceCurrency: string;
   quotaRemaining: number;
-  rawPayload: string;
   createdTime: string;
 }
 

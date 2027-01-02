@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import ProviderHealthShell from "../provider-health-shared/ProviderHealthShell.vue";
+import { computed } from "vue";
+import { useUserStoreHook } from "@/store/modules/user";
+import RoutingCenter from "./components/RoutingCenter.vue";
 import ProviderStatus from "./components/provider-status.vue";
 import CheckRecord from "./components/check-record.vue";
 import AlertRecord from "./components/alert-record.vue";
 
 defineOptions({ name: "AiProviderHealth" });
+const admin = computed(() => useUserStoreHook().roles.includes("admin"));
 </script>
 
 <template>
@@ -15,5 +19,7 @@ defineOptions({ name: "AiProviderHealth" });
     :status-component="ProviderStatus"
     :check-component="CheckRecord"
     :alert-component="AlertRecord"
-  />
+  >
+    <RoutingCenter v-if="admin" />
+  </ProviderHealthShell>
 </template>

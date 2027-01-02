@@ -89,6 +89,7 @@ function buildRequest(form: Record<string, any>): AiCallRecordPageReq {
 
   const mappings: Array<keyof Omit<AiCallRecordPageReq, "current" | "size">> = [
     "bizType",
+    "routeScene",
     "bizId",
     "model",
     "templateName",
@@ -127,6 +128,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
   const form = reactive({
     id: "",
     bizType: "",
+    routeScene: "",
     bizId: "",
     model: "",
     templateName: "",
@@ -148,6 +150,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
       keys: [
         "id",
         "bizType",
+        "routeScene",
         "bizId",
         "model",
         "templateName",
@@ -193,7 +196,7 @@ export function useAiCallRecord(_tableRef?: Ref) {
   /**
    * 列按排障顺序排列：何时 → 结果 → 哪个业务 → 哪个模型 → 代价 → 为什么失败 → 如何追踪。
    * 低频字段（请求模型、结束原因、重试、调用模式、预览）默认隐藏，可在列设置中打开；
-   * 完整内容统一在详情中查看。
+   * 详情仅展示路由与调用元数据。
    */
   const columns: TableColumnList = [
     {
@@ -375,18 +378,10 @@ export function useAiCallRecord(_tableRef?: Ref) {
       formatter: ({ streamMode }) => (streamMode === 1 ? "流式" : "同步")
     },
     {
-      label: "Prompt 预览",
-      prop: "promptPreview",
-      minWidth: 260,
-      hide: true,
-      formatter: ({ promptPreview }) => promptPreview || "-"
-    },
-    {
-      label: "Response 预览",
-      prop: "responsePreview",
-      minWidth: 260,
-      hide: true,
-      formatter: ({ responsePreview }) => responsePreview || "-"
+      label: "业务场景",
+      prop: "routeScene",
+      minWidth: 170,
+      formatter: ({ routeScene }) => routeScene || "-"
     },
     {
       label: "操作",
@@ -501,6 +496,12 @@ export function useAiCallRecord(_tableRef?: Ref) {
       type: "input",
       placeholder: "请输入记录ID",
       width: "sm"
+    },
+    {
+      prop: "routeScene",
+      label: "业务场景",
+      type: "input",
+      placeholder: "如 GRADE_SUMMARY"
     },
     {
       prop: "bizType",
