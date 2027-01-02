@@ -14,7 +14,6 @@ import type { SearchField } from "@/components/ReSearchBar/types";
 import { useRenderIcon } from "@/components/ReIcon/src/hooks";
 import { useCopyToClipboard } from "@pureadmin/utils";
 import { message } from "@/utils/message";
-import ReJsonField from "@/components/ReJsonField/index.vue";
 
 defineOptions({
   name: "CheckRecord"
@@ -63,17 +62,6 @@ function copyText(text?: string | null, label = "内容") {
   update(String(text));
   if (copied.value) message(`${label}已复制`, { type: "success" });
 }
-
-/** rawPayload 尝试解析为对象供树形展示 */
-const parsedPayload = computed(() => {
-  const raw = drawerItem.value?.rawPayload;
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-});
 
 const searchFields = computed<SearchField[]>(() => [
   {
@@ -316,31 +304,6 @@ onMounted(() => {
           </header>
           <pre class="detail-section__error">{{ drawerItem.errorMessage }}</pre>
         </section>
-
-        <!-- rawPayload -->
-        <section v-if="drawerItem.rawPayload" class="detail-section">
-          <header class="detail-section__head">
-            <h4>原始响应</h4>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              @click="copyText(drawerItem.rawPayload, '原始响应')"
-            >
-              复制
-            </el-button>
-          </header>
-          <ReJsonField
-            v-if="parsedPayload"
-            :data="parsedPayload"
-            readonly
-            :deep="2"
-            max-height="320px"
-          />
-          <pre v-else class="detail-section__raw">{{
-            drawerItem.rawPayload
-          }}</pre>
-        </section>
       </template>
     </el-drawer>
   </div>
@@ -429,20 +392,6 @@ onMounted(() => {
   word-break: break-all;
   white-space: pre-wrap;
   background: var(--el-color-danger-light-9);
-  border-radius: var(--ra-radius-md);
-}
-
-.detail-section__raw {
-  max-height: 320px;
-  padding: 10px 12px;
-  margin: 0;
-  overflow: auto;
-  font-size: var(--ra-font-xs);
-  line-height: 1.6;
-  color: var(--el-text-color-primary);
-  word-break: break-all;
-  white-space: pre-wrap;
-  background: var(--el-fill-color-light);
   border-radius: var(--ra-radius-md);
 }
 </style>
