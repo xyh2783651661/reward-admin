@@ -39,6 +39,8 @@ const {
   dropdownOptions,
   selectedOpenRows,
   drawerVisible,
+  detailLoading,
+  detailError,
   drawerItem,
   drawerIndex,
   hasAdvancedFilters,
@@ -233,7 +235,7 @@ onMounted(() => {
     <el-drawer
       v-model="drawerVisible"
       :title="`告警详情 #${drawerItem?.id ?? ''}`"
-      size="480px"
+      size="min(620px, 100vw)"
       destroy-on-close
     >
       <template v-if="drawerItem">
@@ -256,6 +258,13 @@ onMounted(() => {
             下一条
           </el-button>
         </div>
+        <el-alert
+          v-if="detailError"
+          type="warning"
+          :title="detailError"
+          :closable="false"
+        />
+        <el-skeleton v-if="detailLoading" :rows="1" animated />
 
         <!-- 状态横幅 -->
         <div

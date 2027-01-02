@@ -68,6 +68,10 @@ export type Dashboard = {
 };
 const url = "/api/ai/routing";
 export const loadRouting = () => http.request<ApiResult<Dashboard>>("get", url);
+export const loadUserUsage = (userId: string) =>
+  http.request<ApiResult<Metric[]>>("post", url + "/user-usage", {
+    data: { userId }
+  });
 export const publishRouting = (data: Policy) =>
   http.request<ApiResult<Policy>>("put", url, { data });
 export const probeModel = (key: string, revision: number) =>

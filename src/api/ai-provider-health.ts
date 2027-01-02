@@ -102,6 +102,19 @@ export const batchQueryBalance = <T = Record<string, any>>(
 
 // ==================== 检测流水 ====================
 
+/** 管理员打开单条详情时才请求正文。 */
+export const getCheckRecordDetail = <T>(id: number) =>
+  http.request<ApiResult<T>>(
+    "get",
+    "/api/ai/provider-health/check-record/" + id
+  );
+
+export const getAlertRecordDetail = <T>(id: number) =>
+  http.request<ApiResult<T>>(
+    "get",
+    "/api/ai/provider-health/alert-record/" + id
+  );
+
 /** 检测流水分页查询 */
 export const getCheckRecordPage = <T = Record<string, any>>(data?: object) => {
   return http.request<ApiPageResult<T>>(

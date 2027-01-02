@@ -69,6 +69,11 @@ interface AiCallRecordPageItem {
 }
 
 interface AiCallRecordDetail {
+  diagnosticsVisible?: boolean;
+  prompt?: string;
+  response?: string;
+  stackTrace?: string;
+  responseSource?: "CALL_RECORD" | "REWARD_ARCHIVE" | "EXAM_SUMMARY";
   id: number;
   bizType: string;
   bizId: string;

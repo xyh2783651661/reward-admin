@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DetailCodeBlock, DetailSection } from "@/components/ReDetail";
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { ReSelect } from "@/components/ReSelect";
 import { onMounted, ref, computed } from "vue";
@@ -41,6 +42,8 @@ const {
   pagination,
   dropdownOptions,
   drawerVisible,
+  detailLoading,
+  detailError,
   drawerItem,
   drawerIndex,
   hasAdvancedFilters,
@@ -207,7 +210,7 @@ onMounted(() => {
     <el-drawer
       v-model="drawerVisible"
       :title="`检测详情 #${drawerItem?.id ?? ''}`"
-      size="480px"
+      size="min(620px, 100vw)"
       destroy-on-close
     >
       <template v-if="drawerItem">
@@ -230,6 +233,13 @@ onMounted(() => {
             下一条
           </el-button>
         </div>
+        <el-alert
+          v-if="detailError"
+          type="warning"
+          :title="detailError"
+          :closable="false"
+        />
+        <el-skeleton v-if="detailLoading" :rows="1" animated />
 
         <el-descriptions :column="2" border size="small" class="mb-3">
           <el-descriptions-item label="供应商">
@@ -256,7 +266,11 @@ onMounted(() => {
             {{ drawerItem.httpStatus || "-" }}
           </el-descriptions-item>
           <el-descriptions-item label="耗时">
-            {{ (drawerItem.costTimeMs ?? 0) + " ms" }}
+            {{
+              drawerItem.costTimeMs == null
+                ? "未记录"
+                : drawerItem.costTimeMs + " ms"
+            }}
           </el-descriptions-item>
           <el-descriptions-item label="余额">
             {{
@@ -267,6 +281,19 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="剩余配额">
             {{ drawerItem.quotaRemaining ?? "-" }}
+          </el-descriptions-item>
+          <el-descriptions-item label="请求模型" :span="2">
+            {{ drawerItem.remoteModel || "未记录" }}
+          </el-descriptions-item>
+          <el-descriptions-item label="实际模型" :span="2">
+            {{ drawerItem.actualModel || "未记录" }}
+          </el-descriptions-item>
+          <el-descriptions-item
+            v-if="drawerItem.exceptionClass"
+            label="异常类"
+            :span="2"
+          >
+            {{ drawerItem.exceptionClass }}
           </el-descriptions-item>
           <el-descriptions-item label="检测时间" :span="2">
             {{ formatTime(drawerItem.createdTime) }}
@@ -304,6 +331,20 @@ onMounted(() => {
           </header>
           <pre class="detail-section__error">{{ drawerItem.errorMessage }}</pre>
         </section>
+        <DetailSection v-if="drawerItem.rawPayload" title="供应商返回">
+          <DetailCodeBlock
+            :content="drawerItem.rawPayload"
+            label="供应商返回"
+            max-height="38vh"
+          />
+        </DetailSection>
+        <DetailSection v-if="drawerItem.stackTrace" title="异常堆栈">
+          <DetailCodeBlock
+            :content="drawerItem.stackTrace"
+            label="异常堆栈"
+            max-height="38vh"
+          />
+        </DetailSection>
       </template>
     </el-drawer>
   </div>

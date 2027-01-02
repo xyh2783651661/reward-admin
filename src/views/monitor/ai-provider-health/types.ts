@@ -106,6 +106,11 @@ interface ProviderHealthItem {
 
 /** 检测流水记录 */
 interface CheckRecordItem {
+  remoteModel?: string;
+  actualModel?: string;
+  exceptionClass?: string;
+  rawPayload?: string;
+  stackTrace?: string;
   id: number;
   provider: string;
   checkType: CheckType;
