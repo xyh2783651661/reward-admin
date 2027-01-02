@@ -7,6 +7,7 @@ import { message } from "@/utils/message";
 import { getErrorMessage, resultData } from "@/utils/error";
 import {
   loadRouting,
+  loadUserUsage,
   publishRouting,
   probeModel,
   type Dashboard,
@@ -25,9 +26,24 @@ const policy = computed(() => data.value?.policy);
 const saved = ref("");
 const dirty = computed(() => saved.value !== JSON.stringify(policy.value));
 const metrics = computed(() => data.value?.metrics ?? []);
-const usage = computed(() =>
-  metrics.value.filter(m => !m.scope.startsWith("E:") && m.scope !== "SYSTEM")
-);
+const userId = ref("");
+const userUsage = ref<Metric[]>();
+const usage = computed(() => [
+  ...(userUsage.value ?? []),
+  ...metrics.value.filter(m => !m.scope.startsWith("E:"))
+]);
+function resetUserUsage() {
+  userId.value = "";
+  userUsage.value = undefined;
+}
+function queryUserUsage() {
+  run(async () => {
+    const id = userId.value.trim();
+    userUsage.value = undefined;
+    if (!/^[1-9][0-9]{0,18}$/.test(id)) throw new Error("请输入有效的用户 ID");
+    userUsage.value = resultData(await loadUserUsage(id));
+  });
+}
 const errors = computed(() =>
   metrics.value.filter(m => m.scope.startsWith("E:"))
 );
@@ -79,6 +95,7 @@ async function run(action: () => Promise<void>) {
 async function fetchData() {
   const response = await loadRouting();
   data.value = resultData(response);
+  resetUserUsage();
   saved.value = JSON.stringify(policy.value);
 }
 function open() {
@@ -200,6 +217,7 @@ function move(r: Route, index: number) {
     :before-close="close"
     append-to-body
     destroy-on-close
+    @closed="resetUserUsage"
   >
     <section v-loading="busy" class="routing">
       <el-alert
@@ -521,9 +539,28 @@ function move(r: Route, index: number) {
               >
             </div>
             <p>
-              P 为供应商，M 为模型，S
-              为场景。额度按本地请求计数，实际剩余量以供应商控制台为准。
+              P 为供应商，M 为模型，S 为场景，U 为用户。SYSTEM
+              包含未指定额度用户的调用。
+              额度按本地请求计数，实际剩余量以供应商控制台为准。
             </p>
+            <div class="row">
+              <el-input
+                v-model="userId"
+                class="grow"
+                placeholder="输入用户 ID 查询本月用量"
+                aria-label="用户 ID"
+                clearable
+                :disabled="busy"
+                @input="userUsage = undefined"
+                @keyup.enter="queryUserUsage"
+              />
+              <el-button
+                :disabled="busy || !userId.trim()"
+                @click="queryUserUsage"
+                >查询用户用量</el-button
+              >
+            </div>
+            <p v-if="userUsage?.length === 0">该用户本月暂无受管调用</p>
             <el-table :data="usage" empty-text="暂无受管调用">
               <el-table-column
                 prop="scope"
@@ -564,6 +601,16 @@ function move(r: Route, index: number) {
                 label="降级"
                 width="72"
               /><el-table-column prop="trips" label="熔断" width="72" />
+              <el-table-column label="最近成功" width="146">
+                <template #default="{ row }">{{
+                  localTime(row.lastOk)
+                }}</template>
+              </el-table-column>
+              <el-table-column label="最近失败" width="146">
+                <template #default="{ row }">{{
+                  localTime(row.lastFail)
+                }}</template>
+              </el-table-column>
             </el-table>
             <h3>失败原因</h3>
             <div class="row">

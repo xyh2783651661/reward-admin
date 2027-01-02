@@ -2,6 +2,7 @@
 import dayjs from "dayjs";
 import { computed } from "vue";
 import {
+  DetailCodeBlock,
   DetailFields,
   DetailHeader,
   DetailLayout,
@@ -57,9 +58,9 @@ const detailRecord = computed<AiCallRecordDetail>(() => {
     traceId: String(props.record?.traceId ?? ""),
     remoteModel: normalizeContent(props.record?.remoteModel),
     actualModel: normalizeContent(props.record?.actualModel),
-    streamMode: Number(props.record?.streamMode ?? 0),
-    maxTokens: Number(props.record?.maxTokens ?? 0),
-    retryCount: Number(props.record?.retryCount ?? 0),
+    streamMode: props.record?.streamMode,
+    maxTokens: props.record?.maxTokens,
+    retryCount: props.record?.retryCount,
     fallbackTried: normalizeContent(props.record?.fallbackTried),
     exceptionClass: normalizeContent(props.record?.exceptionClass),
     createdTime: String(props.record?.createdTime ?? ""),
@@ -84,7 +85,9 @@ const hasModelDrift = computed(() => {
 const modelDriftHint = computed(() =>
   hasModelDrift.value
     ? `与请求模型「${detailRecord.value.remoteModel}」不一致：供应商做了别名解析或降级`
-    : "与请求模型一致"
+    : detailRecord.value.remoteModel
+      ? "与请求模型一致"
+      : "未记录请求模型"
 );
 
 const headerTitle = computed(
@@ -128,10 +131,18 @@ const callFields = computed<DetailFieldItem[]>(() => {
       label: "实际模型",
       value: item.actualModel || undefined
     },
-    { label: "调用模式", value: item.streamMode === 1 ? "流式" : "同步" },
+    {
+      label: "调用模式",
+      value:
+        item.streamMode == null
+          ? "未记录"
+          : Number(item.streamMode) === 1
+            ? "流式"
+            : "同步"
+    },
     { label: "结束原因", value: item.finishReason },
-    { label: "max_tokens", value: item.maxTokens || undefined },
-    { label: "重试次数", value: item.retryCount },
+    { label: "max_tokens", value: item.maxTokens ?? "未记录" },
+    { label: "重试次数", value: item.retryCount ?? "未记录" },
     { label: "故障转移供应商", value: item.fallbackTried, full: true },
     { label: "异常类", value: item.exceptionClass, mono: true, full: true }
   ];
@@ -185,14 +196,61 @@ const traceFields = computed<DetailFieldItem[]>(() => {
     <DetailSummary :items="summaryItems" />
 
     <el-alert
-      v-if="hasError"
-      title="本次调用存在失败信息"
+      v-if="hasError && !record?.diagnosticsVisible"
+      :title="detailRecord.errorMessage"
       type="error"
       :closable="false"
       show-icon
     />
 
     <DetailLayout :aside-width="380">
+      <template v-if="record?.diagnosticsVisible">
+        <DetailSection v-if="hasError" title="错误详情">
+          <DetailCodeBlock
+            :content="detailRecord.errorMessage"
+            label="错误详情"
+            max-height="32vh"
+          />
+        </DetailSection>
+        <DetailSection
+          :title="
+            record.responseSource === 'EXAM_SUMMARY' ? '考试总结' : 'AI 响应'
+          "
+          :description="
+            record.responseSource === 'REWARD_ARCHIVE'
+              ? '来自奖励总结归档'
+              : record.responseSource === 'EXAM_SUMMARY'
+                ? '来自业务存档，内容经过业务处理'
+                : undefined
+          "
+        >
+          <DetailCodeBlock
+            :content="record.response || ''"
+            label="AI 响应"
+            max-height="48vh"
+            :empty-text="
+              ['INIT', 'PROCESSING', 'STREAMING'].includes(detailRecord.status)
+                ? '调用尚未结束'
+                : '此记录未保存响应正文'
+            "
+          />
+        </DetailSection>
+        <DetailSection title="提示词">
+          <DetailCodeBlock
+            :content="record.prompt || ''"
+            label="提示词"
+            max-height="48vh"
+            empty-text="此记录未保存提示词"
+          />
+        </DetailSection>
+        <DetailSection v-if="record.stackTrace" title="异常堆栈">
+          <DetailCodeBlock
+            :content="record.stackTrace"
+            label="异常堆栈"
+            max-height="36vh"
+          />
+        </DetailSection>
+      </template>
       <DetailSection title="路由与费用">
         <DetailFields
           :items="[
@@ -208,15 +266,9 @@ const traceFields = computed<DetailFieldItem[]>(() => {
               label: '选择及排除原因',
               value: record?.routeReason || '沿用原路由',
               full: true
-            },
-            {
-              label: '失败原因',
-              value: detailRecord.errorMessage || '无',
-              full: true
             }
           ]"
         />
-        <p>为保护业务数据，调用记录不展示提示词、响应正文和异常堆栈。</p>
       </DetailSection>
       <template #aside>
         <DetailSection title="调用参数">
@@ -253,8 +305,8 @@ const traceFields = computed<DetailFieldItem[]>(() => {
   color: var(--el-border-color);
 }
 
-p {
-  font-size: var(--ra-font-sm);
-  color: var(--el-text-color-secondary);
+:deep(.el-alert__title) {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 </style>

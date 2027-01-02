@@ -1,12 +1,14 @@
 import ReStatusTag from "@/components/ReStatusTag/index.vue";
 import { resultData, getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
+import { useDiagnosticDetail } from "./useDiagnosticDetail";
 import { reactive, ref, computed, onMounted, toRaw, type Ref } from "vue";
 import { message } from "@/utils/message";
 import { useDownload } from "@/hooks/useDownload";
 import type { PaginationProps } from "@pureadmin/table";
 import {
   getCheckRecordPage,
+  getCheckRecordDetail,
   exportCheckRecord,
   getDropdownOptions
 } from "@/api/ai-provider-health";
@@ -87,8 +89,8 @@ export function useCheckRecord(_tableRef?: Ref, initialProvider?: string) {
   const loading = ref(true);
 
   /** 详情抽屉 */
-  const drawerVisible = ref(false);
-  const drawerItem = ref<CheckRecordItem | null>(null);
+  const { drawerVisible, drawerItem, detailLoading, detailError, openDetail } =
+    useDiagnosticDetail<CheckRecordItem>(getCheckRecordDetail);
   const drawerIndex = computed(() =>
     drawerItem.value
       ? dataList.value.findIndex(i => i.id === drawerItem.value!.id)
@@ -201,16 +203,10 @@ export function useCheckRecord(_tableRef?: Ref, initialProvider?: string) {
     onSearch();
   }
 
-  /** 行点击打开详情抽屉 */
-  function openDetail(row: CheckRecordItem) {
-    drawerItem.value = row;
-    drawerVisible.value = true;
-  }
-
   function navigateDetail(delta: number) {
     const next = drawerIndex.value + delta;
     if (next >= 0 && next < dataList.value.length) {
-      drawerItem.value = dataList.value[next];
+      openDetail(dataList.value[next]);
     }
   }
 
@@ -295,6 +291,8 @@ export function useCheckRecord(_tableRef?: Ref, initialProvider?: string) {
     pagination,
     dropdownOptions,
     drawerVisible,
+    detailLoading,
+    detailError,
     drawerItem,
     drawerIndex,
     hasAdvancedFilters,

@@ -1,5 +1,6 @@
 import { getErrorMessage } from "@/utils/error";
 import dayjs from "dayjs";
+import { useDiagnosticDetail } from "./useDiagnosticDetail";
 import { reactive, ref, computed, onMounted, toRaw, type Ref } from "vue";
 import { message } from "@/utils/message";
 import { useDownload } from "@/hooks/useDownload";
@@ -7,6 +8,7 @@ import { ElMessageBox } from "element-plus";
 import type { PaginationProps } from "@pureadmin/table";
 import {
   getAlertRecordPage,
+  getAlertRecordDetail,
   exportAlertRecord,
   resolveAlert,
   batchResolveAlerts,
@@ -73,8 +75,8 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
   const selectedRows = ref<AlertRecordItem[]>([]);
 
   /** 详情抽屉 */
-  const drawerVisible = ref(false);
-  const drawerItem = ref<AlertRecordItem | null>(null);
+  const { drawerVisible, drawerItem, detailLoading, detailError, openDetail } =
+    useDiagnosticDetail<AlertRecordItem>(getAlertRecordDetail);
   const drawerIndex = computed(() =>
     drawerItem.value
       ? dataList.value.findIndex(i => i.id === drawerItem.value!.id)
@@ -193,15 +195,10 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
     selectedRows.value = rows;
   }
 
-  function openDetail(row: AlertRecordItem) {
-    drawerItem.value = row;
-    drawerVisible.value = true;
-  }
-
   function navigateDetail(delta: number) {
     const next = drawerIndex.value + delta;
     if (next >= 0 && next < dataList.value.length) {
-      drawerItem.value = dataList.value[next];
+      openDetail(dataList.value[next]);
     }
   }
 
@@ -262,9 +259,14 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
       );
 
       const { data } = await resolveAlert<AlertRecordItem>(row.id);
-      Object.assign(row, data);
+      const listed = dataList.value.find(item => item.id === row.id);
+      if (listed) Object.assign(listed, data);
       if (drawerItem.value?.id === row.id) {
-        Object.assign(drawerItem.value, data);
+        drawerItem.value = {
+          ...drawerItem.value,
+          ...data,
+          content: drawerItem.value.content
+        };
       }
       message("告警已解决", { type: "success" });
       onSearch();
@@ -348,6 +350,8 @@ export function useAlertRecord(_tableRef?: Ref, initialProvider?: string) {
     selectedRows,
     selectedOpenRows,
     drawerVisible,
+    detailLoading,
+    detailError,
     drawerItem,
     drawerIndex,
     hasAdvancedFilters,
